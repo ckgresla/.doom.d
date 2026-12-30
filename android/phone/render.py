@@ -281,16 +281,16 @@ def roundedStroke(x, y, w, h, r, c, stroke=1.55):
     D.rounded_rectangle(coords(x, y, x + w, y + h), px(r), outline=c, width=px(stroke))
 
 
-def ico(name, x, y, c=None, w=1.65):
+def ico(name, x, y, c=None, w=1.65, scale=1):
     c = c or p.fg
 
     def L(*points):
-        path([(x + i, y + j) for i, j in points], c, w)
+        path([(x + i * scale, y + j * scale) for i, j in points], c, w)
         for i, j in (points[0], points[-1]):
-            circle(x + i, y + j, 0.5 * w, c)
+            circle(x + i * scale, y + j * scale, 0.5 * w, c)
 
     def R(i, j, r):
-        ring(x + i, y + j, r, c, w)
+        ring(x + i * scale, y + j * scale, r * scale, c, w)
 
     if name == "menu":
         roundedStroke(x - 10, y - 8, 20, 16, 3.5, c, w)
@@ -387,14 +387,34 @@ def ico(name, x, y, c=None, w=1.65):
         L((3, -2), (10, -2))
         L((6.5, -2), (6.5, 6))
 
-    if name == "command":
-        # The four loops meet at the corners of the central square.
-        for u in (-1, 1):
-            for v in (-1, 1):
-                R(6.25 * u, 6.25 * v, 3.75)
-        for sign in (-1, 1):
-            L((-6.25, sign * 3.25), (6.25, sign * 3.25))
-            L((sign * 3.25, -6.25), (sign * 3.25, 6.25))
+    if name == "wand":
+        L((-7, 6), (2, -3), (4, -1), (-5, 8), (-7, 6))
+        L((0, -1), (2, 1))
+        for cx, cy, r in [(-3.8, -4.6, 3.3), (6, -6.5, 2.1), (5.7, 4.5, 2.5)]:
+            D.polygon(
+                [
+                    coords(x + cx + a * r, y + cy + b * r)
+                    for a, b in [
+                        (0, -1),
+                        (0.26, -0.26),
+                        (1, 0),
+                        (0.26, 0.26),
+                        (0, 1),
+                        (-0.26, 0.26),
+                        (-1, 0),
+                        (-0.26, -0.26),
+                    ]
+                ],
+                fill=c,
+            )
+    if name == "wrap":
+        L((-8, -6), (8, -6))
+        L((-8, 0), (5, 0), (8, 2), (8, 4), (5, 6), (0, 6))
+        L((2.5, 3.5), (0, 6), (2.5, 8.5))
+        L((-8, 6), (-5, 6))
+    if name == "bar":
+        roundedStroke(x - 9, y - 7, 18, 14, 3, c, w)
+        L((-8, 2), (8, 2))
     if name == "nib":
         L((-9, 9), (-6, -2), (4, -6), (7, -3), (3, 6), (-9, 9))
         L((2, -7), (5, -10), (10, -5), (7, -2))
@@ -408,43 +428,44 @@ def toolbar():
     ico("more", 402, 62, p.fg, 1.8)
 
 
-def modebar(mode, y, command):
-    ink, fill, symbol = {
-        "normal": (p.hint, p.focus, "file"),
-        "insert": (p.sky, "#233646" if night else "#E8F2FC", "nib"),
-        "visual": (
-            "#F2B27F" if night else "#AC5C22",
-            "#402F25" if night else "#FFF0E4",
-            "search",
-        ),
-    }[mode]
-    line(18, y - 33, 414, y - 33, p.rule, 0.65)
-    circle(37, y, 20, fill)
-    ico(symbol, 37, y, ink, 1.8)
-    end = faceText(70, y + 5, "info.org", 15, p.fg, 600)
-    ico("down", end + 14, y + 1, p.muted, 1.5)
-    if mode == "insert":
-        circle(end + 31, y, 2.8, p.accent)
-    faceText(347, y + 5, position, 14, p.muted, 500, "r")
-    ring(394, y, 21, "#45454B" if night else "#DDDDE4", 1)
-    ico(command, 394, y, p.fg, 1.85)
+def modebar(mode, y, heading, dirty=False):
+    ink = "#FFFFFF" if night else "#000000"
+    symbol = {"normal": "file", "insert": "nib", "visual": "search"}[mode]
+    line(18, y - 25, 414, y - 25, p.rule, 0.65)
+    ico(symbol, 37, y, ink, 1.45, 0.83)
+    ico("wand", W - 37, y, ink, 1.4)
+
+    # Center both labels as one breadcrumb, leaving equal margins at the ends.
+    filename = "info.org"
+    text_size = 14
+    gap = 34
+    name_width = measure(filename, text_size, 600, family)
+    max_heading = W - 2 * 76 - name_width - gap
+    while measure(heading, text_size, 400, family) > max_heading:
+        heading = heading.rstrip("…")[:-1] + "…"
+    heading_width = measure(heading, text_size, 400, family)
+    start = (W - name_width - heading_width - gap) / 2
+    end = faceText(start, y + 5, filename, text_size, p.fg, 600)
+    if dirty:
+        circle(start - 9, y, 2.2, ink)
+    ico("go", end + gap / 2, y, p.faint, 1.35, 0.8)
+    faceText(end + gap, y + 5, heading, text_size, p.muted, 400)
 
 
 def orgtext(kind, limit):
-    global position
     document = list(rows)
     at = 13
-    position = "13:14"
     if kind == "armed":
         at = 8
-        position = "8:25"
     if kind == "continued":
         document[4] = [1, "** Contact sheets [1/4]"]
         document.insert(8, [4, "- [ ] "])
         at = 9
-        position = "9:6"
-    if kind == "edit":
-        position = "13:26"
+    heading = next(
+        line.lstrip("* ").split(" [")[0]
+        for _, line in reversed(document[:at])
+        if line.startswith("*")
+    )
     skip = {15, 25, 27, 45, 46, 47}
     if kind == "continued":
         skip = {n + 1 for n in skip}
@@ -500,7 +521,7 @@ def orgtext(kind, limit):
                     y - 15,
                     gx(pre) + measure(txt, size, 400, family),
                     y + 5,
-                    "#593D28" if night else "#FFE6CE",
+                    "#41414B" if night else "#DEDFE5",
                     2,
                 )
             if n == at and kind == "edit":
@@ -518,6 +539,8 @@ def orgtext(kind, limit):
                 faceText(end, y, ".", size, p.bg, 400)
             if n == at and kind == "edit":
                 rect(end + 0.5, y - 14, end + 2, y + 3, p.cursor)
+
+    return heading
 
 
 def floatbox(x, y, x2, y2, r, fill):
@@ -603,10 +626,10 @@ def drawer():
 
 def actions():
     dim()
-    sheet(343)
-    ui(25, 400, "Quick commands", 19, p.fg, 650)
-    circle(392, 394, 17, p.model)
-    ico("close", 392, 394, p.muted)
+    sheet(245)
+    ui(25, 302, "Quick commands", 19, p.fg, 650)
+    circle(392, 296, 17, p.model)
+    ico("close", 392, 296, p.muted)
     for i, row in enumerate(
         [
             ("org", "Find a heading", "SPC m g g"),
@@ -615,18 +638,20 @@ def actions():
             ("pen", "Capture", "SPC n n"),
         ]
     ):
-        action(35, 446 + i * 49, *row, right=400)
-    line(24, 627, 408, 627, p.rule, 0.7)
+        action(35, 348 + i * 49, *row, right=400)
+    line(24, 529, 408, 529, p.rule, 0.7)
     for i, row in enumerate(
         [
             ("save", "Save buffer", "SPC f s"),
             ("sync", "Sync Life", "SPC g S"),
             ("type", "Writing font", "go"),
+            ("bar", "Hide mode line", "SPC t m"),
+            ("wrap", "Turn on Auto Fill", "SPC t a"),
         ]
     ):
-        action(35, 660 + i * 49, *row, right=400)
+        action(35, 562 + i * 49, *row, right=400)
     rect(20, 809, 412, 861, p.model, 26)
-    ico("cmd", 45, 835)
+    ico("wand", 45, 835)
     ui(72, 840, "All commands", 15, p.fg, 580)
     write(390, 840, "M-x", 14, p.hint, 600, "m", "r")
 
@@ -780,7 +805,7 @@ def tasks():
     action(37, 827, "org", "All states", "go", right=402)
 
 
-def shot(fam, dark, kind, command="command"):
+def shot(fam, dark, kind, show_mode_line=True):
     global family, night, p, im, D
     family = fam
     night = dark
@@ -789,12 +814,15 @@ def shot(fam, dark, kind, command="command"):
     D = ImageDraw.Draw(im)
     edit = kind in ("edit", "armed", "continued")
     toolbar()
-    orgtext(kind, 560 if edit else 834)
-    modebar(
-        "insert" if edit else "visual" if kind == "visual" else "normal",
-        609 if edit else 877,
-        command,
-    )
+    bottom = 650 if edit else 911
+    heading = orgtext(kind, bottom - (62 if show_mode_line else 12))
+    if show_mode_line:
+        modebar(
+            "insert" if edit else "visual" if kind == "visual" else "normal",
+            bottom - 25,
+            heading,
+            dirty=kind in ("edit", "continued"),
+        )
     if edit:
         keyboard(650, "Ctrl" if kind == "armed" else "")
     system()
@@ -828,8 +856,8 @@ def pair(a, b, name):
 pair(("m", False, "normal"), ("m", False, "edit"), "01-page-and-pen")
 pair(("i", True, "visual"), ("i", True, "edit"), "02-visual-and-insert")
 pair(("m", False, "armed"), ("m", False, "continued"), "03-ctrl-enter")
-pair(("i", False, "normal", "cmd"), ("i", False, "recent", "cmd"), "04-command-prompt")
-pair(("m", True, "normal"), ("m", True, "mx"), "05-command-loop")
+pair(("m", False, "edit"), ("m", False, "edit", False), "04-toggle")
+pair(("m", True, "normal"), ("m", True, "mx"), "05-wand")
 pair(("m", False, "drawer"), ("i", False, "actions"), "06-menus")
 pair(("m", False, "switch"), ("i", False, "fonts"), "07-buffers-and-type")
 pair(("i", True, "jump"), ("m", True, "tasks"), "08-org")

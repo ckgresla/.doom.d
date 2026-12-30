@@ -14,12 +14,17 @@ JetBrainsMonoNL-Bold.ttf and InterVariable.ttf in a single directory.
 ```sh
 python3 android/phone/render.py /tmp/doom-screens --fonts "$HOME/Library/Fonts"
 emacs -Q --batch -l tests/android-keybar-test.el
+emacs -Q --batch -l tests/android-config-test.el
+# Optional integration test using the installed Doom packages
+build="$HOME/.emacs.d/.local/straight/build-$(emacs -Q --batch --eval '(princ emacs-version)')"
+emacs -Q --batch -L "$build/hide-mode-line" -L "$build/visual-fill-column" \
+  -l android/phone/writing-test.el -l tests/android-config-test.el
 emacs -Q --batch -l android/phone/org-test.el -l tests/android-keybar-test.el
 ```
 
 The renderer calls Emacs to measure the Org indentation of [a synthetic buffer](fixture.el),
 then draws eight pairs of screenshots. The keyboard and touch states are simulated.
-Pairs 04 and 05 compare the prompt and Command icons for M-x. Set
+Pair 04 shows the mode line toggle. Pair 05 shows the wand and M-x prompt. Set
 `EMACS` to select a different Emacs executable. Set `DOOM_ROOT` if the Doom
 installation used by the integration test is outside `~/.emacs.d`. To test with a
 particular Org version, put `-L /path/to/org` before the first `-l`.
@@ -34,11 +39,13 @@ still be tested on the device. See [keyboard details](../../docs/android-ui.md).
 
 **Text grid.** Use JetBrains Mono NL at a single size throughout the Org buffer, including every heading level, stars, tags, TODO states, checkboxes and timestamps. Use weight and color to show the hierarchy. Keep one space between the TODO keyword and title. Keep each blank line in the file as exactly one empty row. Use the default line metrics, with zero added space above and below headings. Switch both buffer and mode line to Inter with `SPC t n` and back to JetBrains Mono NL with `SPC t x`. Keep indentation on the Org grid in either face.
 
-The 1080 × 2340 source frames use 37 px type with a 50 px baseline step from the font's measured ascent and descent. With the current menu and mode line, the reference grid shows 36 rows with the keyboard closed and 22 with it open. On the phone, use the actual Emacs frame metrics at the selected zoom. Let Org supply the two-cell indentation and wrap prefixes. Verify that bold and regular faces have the same advance and that Android taps map to the correct character across all indent levels.
+The 1080 × 2340 source frames use 37 px type with a 50 px baseline step from the font's measured ascent and descent. With the current menu and mode line, the reference grid shows 37 rows with the keyboard closed and 24 with it open. On the phone, use the actual Emacs frame metrics at the selected zoom. Let Org supply the two-cell indentation and wrap prefixes. Verify that bold and regular faces have the same advance and that Android taps map to the correct character across all indent levels.
 
 Follow the Android system theme through the existing Doom appearance hook. Use white and graphite (`#FFFFFF` and `#18181B`), charcoal and light gray for text, restrained periwinkle and sky for hierarchy, rose for TODO and mint for completion. Use a single low-contrast rule between editor and modeline. Keep Org tags, cookies, checkboxes, scheduled timestamps and fold ellipses inline.
 
-**Menu and mode line.** The status area and both bars share the editor surface. Use transparent 48 dp targets for the top-left files drawer and top-right overflow. Show a page for Normal, a pen nib for Insert, and a magnifier for Visual. Use periwinkle, sky, and apricot respectively. Give each state its full accessible name. Keep the filename, change dot and line and column steady. Tap the filename for buffers. Put the command palette at the right end of the mode line, with an accessible name of “Run command, M-x”. Compare the ⌘ glyph with the prompt icon. Neither sends a Super modifier. Leave Git details in Life sync. Show errors and transient status in the echo area.
+**Menu and mode line.** The status area and both bars share the editor surface. Keep the top-left drawer and top-right overflow targets transparent. The mode line and modifier row each occupy 50 dp in the preview. Use 15–17 dp black or white icons with at least 48 dp touch targets. The page, pen nib and magnifier indicate Normal, Insert and Visual. Announce the full state to accessibility services. Center the buffer name and current Org heading together. Tap the name to switch buffers, the heading to search the outline and the wand to run M-x. The dot marks unsaved edits. Give long headings an ellipsis. When no heading is available, center the buffer name alone. Use Emacs's buffer-local mode line visibility for the entire row and reclaim its height when hidden.
+
+**Phone writing defaults.** In Android Org buffers, soft wrapping fits text to the window. Auto Fill starts off, leaving the stored line breaks alone. Turning it on restores the existing 80-column policy. The writing views follow mode line visibility across font changes by default. An explicit `DOOM_WRITING_HIDE_MODELINE` setting still takes precedence.
 
 **Minibuffer.** Keep Vertico and Consult. Search results and buffer candidates expand from the echo area above the keyboard. A selected row gets a faint background and a slim marker. Match text and parent headings help distinguish identically named entries. Keep the note visible while typing. Return restores the selected editor window and reveals the chosen heading. Cancel restores the prior point. Keep actual Emacs splits, window navigation and popup dismissal.
 
@@ -60,7 +67,10 @@ These are the intended phone bindings. Confirm the active maps on the target Doo
 | Find a notes file or capture | `SPC n f` or `SPC n n` |
 | Save | `SPC f s` or `C-x C-s` |
 | Sync Life or inspect the current run | `SPC g S` opens `*Life sync*`. Use `q` to restore your windows |
-| Run a command | Tap the mode line command icon, or `Meta` then `x` |
+| Run a command | Tap the wand or use `Meta` then `x` |
+| Toggle the mode line for this buffer | `SPC t m` |
+| Toggle Auto Fill for this buffer on Android | `SPC t a` |
+| Toggle soft wrapping | `SPC t w` |
 | Insert an Org sibling below | `Ctrl` then Enter sends `[C-return]` to `+org/insert-item-below` |
 | Insert above or add a subheading | `Ctrl+Shift+Enter` or `Ctrl+Meta+Enter` |
 | Quit a prompt | `C-g`, or the existing two-stage Evil Escape behavior |

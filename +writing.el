@@ -4,9 +4,10 @@
 
 (defgroup my/writing nil "Shared writing views." :group 'convenience)
 (defcustom my/writing-hide-modeline
-  (not (member (downcase (or (getenv "DOOM_WRITING_HIDE_MODELINE") "1"))
+  (not (member (downcase (or (getenv "DOOM_WRITING_HIDE_MODELINE")
+                             (if (eq system-type 'android) "0" "1")))
                '("0" "false" "no")))
-  "Hide the status bar in writing views.  Environment default is on."
+  "Hide the mode line in writing views.  Default to visible on Android."
   :type 'boolean :group 'my/writing)
 (defcustom my/writing-hide-hl-line
   (not (member (downcase (or (getenv "DOOM_WRITING_HIDE_HL_LINE") "1"))
@@ -152,7 +153,11 @@ is already included in the file's hard-wrapped continuation lines."
                   (mapcar (lambda (var)
                             (list var (local-variable-p var)
                                   (and (boundp var) (symbol-value var))))
-                          my/writing--variables)
+                          ;; When the view leaves the mode line alone, also
+                          ;; preserve SPC t m changes made during the view.
+                          (if my/writing-hide-modeline
+                              my/writing--variables
+                            (remq 'mode-line-format my/writing--variables)))
                   :modes
                   (mapcar (lambda (mode)
                             (cons mode (and (boundp mode) (symbol-value mode))))

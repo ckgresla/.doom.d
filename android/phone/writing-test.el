@@ -1,0 +1,28 @@
+;;; writing-test.el --- Exercise SPC t m across phone writing views -*- lexical-binding: t; -*-
+;; Standalone batch test. Load before tests/android-config-test.el.
+;; Only Doom's key declaration macro is stubbed.
+(require 'ert)
+(require 'org)
+(require 'hide-mode-line)
+(require 'visual-fill-column)
+(defmacro map! (&rest _) nil)
+(load (expand-file-name "../../+writing.el" (file-name-directory load-file-name)) nil t)
+(ert-deftest android-config-preserve-toggle-during-writing ()
+  (let ((my/writing-hide-modeline nil))
+    (with-temp-buffer
+      (org-mode)
+      (visual-line-mode 1)
+      (auto-fill-mode 1)
+      (setq-local mode-line-format '("Org"))
+      (my/writing-monospace)
+      (should (equal mode-line-format '("Org")))
+      (hide-mode-line-mode 1)
+      (should-not mode-line-format)
+      (my/writing-variable-pitch)
+      (should-not mode-line-format)
+      (hide-mode-line-mode -1)
+      (should (equal mode-line-format '("Org")))
+      (my/writing-restore)
+      (should (equal mode-line-format '("Org")))
+      (should auto-fill-function)
+      (should visual-line-mode))))

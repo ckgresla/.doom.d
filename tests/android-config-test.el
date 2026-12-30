@@ -78,4 +78,50 @@
         (should (eq fast-but-imprecise-scrolling fast-scroll))
         (should (equal jit-lock-defer-time defer-time))))))
 
+(ert-deftest android-config-org-soft-wrap-and-manual-fill ()
+  (require 'org)
+  (let ((org-mode-hook nil))
+    (eval (android-config-test-single-form
+           "+android.el"
+           (lambda (form) (and (eq (car-safe form) 'defun)
+                               (eq (cadr form) 'my/android-org-writing-defaults)))))
+    (eval (android-config-test-single-form
+           "+android.el"
+           (lambda (form)
+             (and (eq (car-safe form) 'add-hook)
+                  (equal (nth 2 form) '(function my/android-org-writing-defaults))))))
+    ;; Simulate the common 80-column setting even when registered later.
+    (add-hook 'org-mode-hook (lambda () (setq-local fill-column 80) (auto-fill-mode 1)))
+    (with-temp-buffer
+      (org-mode)
+      (should visual-line-mode)
+      (should-not auto-fill-function)
+      (insert (make-string 85 ?a))
+      (let ((last-command-event ?\s)) (self-insert-command 1))
+      (should (= (line-number-at-pos) 1))
+      (call-interactively #'auto-fill-mode)
+      (should auto-fill-function)
+      (with-temp-buffer
+        (org-mode)
+        (should-not auto-fill-function))
+      (should auto-fill-function)
+      (call-interactively #'auto-fill-mode)
+      (should-not auto-fill-function))))
+
+(ert-deftest android-config-writing-mode-line-defaults ()
+  (let ((process-environment (copy-sequence process-environment))
+        (default (nth 2 (android-config-test-single-form
+                         "+writing.el"
+                         (lambda (form)
+                           (and (eq (car-safe form) 'defcustom)
+                                (eq (cadr form) 'my/writing-hide-modeline)))))))
+    (setenv "DOOM_WRITING_HIDE_MODELINE" nil)
+    (let ((system-type 'android))
+      (should-not (eval default t))
+      (setenv "DOOM_WRITING_HIDE_MODELINE" "1")
+      (should (eval default t)))
+    (setenv "DOOM_WRITING_HIDE_MODELINE" nil)
+    (let ((system-type 'darwin))
+      (should (eval default t)))))
+
 (ert-run-tests-batch-and-exit "^android-config-")

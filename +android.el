@@ -11,6 +11,16 @@
 ;; command.  Restore Emacs's default; keep normal JIT/scrolling behavior intact.
 (setq redisplay-skip-fontification-on-input nil)
 
+(defun my/android-org-writing-defaults ()
+  "Wrap Org prose to the screen without writing hard line breaks."
+  (auto-fill-mode -1)
+  (visual-line-mode 1))
+
+;; Run after the shared 80-column Org setup.  A later per-buffer toggle
+;; survives keyboard changes, switching buffers and changing writing fonts.
+(add-hook 'org-mode-hook #'my/android-org-writing-defaults 90)
+(map! :leader :desc "Toggle Auto Fill" "t a" #'auto-fill-mode)
+
 ;; ----- Termux <-> Android Emacs bridge -----------------------------
 ;; com.termux and org.gnu.emacs share a UID on this device, so Emacs can use
 ;; Termux binaries directly.  Do not export Termux's library directory:
