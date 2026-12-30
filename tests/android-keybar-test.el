@@ -2,6 +2,7 @@
 ;; Run: emacs --batch -Q -l tests/android-keybar-test.el
 (require 'ert)
 (require 'cl-lib)
+(require 'tool-bar)
 
 (defvar doom-user-dir nil)
 (defvar modifier-bar-mode nil)
@@ -69,12 +70,14 @@
     (should (equal (android-keybar-test-png-size
                     (expand-file-name "spacer.png" my/android-keybar-image-root))
                    (cons 18 expected-height)))
-    (should (= (1+ checked) 51))))
+    (should (= (1+ checked) 39))))
 
-(ert-deftest android-keybar-taller-assets-preserve-total-row-height ()
-  ;; Galaxy's current width fit is ~0.7813: 102 source pixels become 80px.
-  (let ((image-height (ceiling (* 102 0.7813))))
-    (should (= (+ image-height (* 2 my/android-keybar-vertical-padding)) 190))))
+(ert-deftest android-keybar-six-keys-fit-original-row-height ()
+  (should (equal (mapcar #'car my/android-keybar-buttons)
+                 '(escape tab control shift meta alt)))
+  (dolist (scale '(0.65 0.7813 0.976 1.0))
+    (let ((height (+ (ceiling (* 102 scale)) (* 2 (my/android-keybar-padding scale)))))
+      (should (<= (abs (- height 190)) 1)))))
 
 (defmacro android-keybar-test-with-state (&rest body)
   "Run BODY with isolated modifier and visibility state, stubbing native UI."
@@ -85,7 +88,6 @@
          (my/android-keybar-visibility-timer nil)
          (my/android-keybar-armed-modifiers nil)
          (my/android-keybar-locked-modifiers nil)
-         (my/android-keybar-movement-active nil)
          (my/android-keybar-saved-translation nil)
          (my/android-keybar-saved-conversion-override nil)
          (modifier-bar-mode t)
@@ -240,7 +242,6 @@
   (android-keybar-test-with-state
     (setq my/android-keybar-armed-modifiers '(shift)
           my/android-keybar-locked-modifiers '(control meta)
-          my/android-keybar-movement-active t
           my/android-keybar-keyboard-visible t
           my/android-keybar-saved-translation '(t . preserved)
           my/android-keybar-saved-conversion-override '(t . preserved))
@@ -248,7 +249,6 @@
     (my/android-keybar-install)
     (should (equal my/android-keybar-armed-modifiers '(shift)))
     (should (equal my/android-keybar-locked-modifiers '(control meta)))
-    (should my/android-keybar-movement-active)
     (should (equal my/android-keybar-saved-translation '(t . preserved)))
     (should (equal my/android-keybar-saved-conversion-override '(t . preserved)))
     (should (eq (lookup-key key-translation-map [t])
@@ -259,8 +259,8 @@
       (should (equal (funcall (lookup-key input-decode-map [tool-bar tab]) nil)
                      [9])))
     (should (eq (my/android-keybar-apply-modifiers 9 '(shift)) 'backtab))
-    (should (eq (lookup-key input-decode-map [tool-bar movement])
-                #'my/android-keybar-movement-decoder))
+    (should-not (lookup-key input-decode-map [tool-bar movement]))
+    (should-not (lookup-key input-decode-map [tool-bar super]))
     (should (eq (lookup-key input-decode-map [tool-bar collapse])
                 #'my/android-keybar-hide-decoder))))
 
@@ -296,14 +296,47 @@
         (should (= (length queued) 2))
         (should (eq my/android-keybar-visibility-timer 'next-timer))))))
 
-(ert-deftest android-keybar-return-exits-movement-without-releasing-other-locks ()
+(ert-deftest android-keybar-modified-return-and-tab ()
+  (dolist (event '(return linefeed newline 10 13))
+    (should (eq (my/android-keybar-apply-modifiers event nil) 13))
+    (dolist (pair '(((control) C-return) ((meta) M-return) ((alt) A-return)
+                    ((shift) S-return) ((shift control) C-S-return)
+                    ((control meta) C-M-return)))
+      (should (eq (my/android-keybar-apply-modifiers event (car pair)) (cadr pair)))))
+  (should (eq (my/android-keybar-apply-modifiers 'C-return '(meta)) 'C-M-return))
+  (should (eq (my/android-keybar-apply-modifiers 'C-M-return '(control)) 'C-M-return))
+  (should (eq (my/android-keybar-apply-modifiers 9 '(control)) 'C-tab))
+  (should (eq (my/android-keybar-apply-modifiers 'tab '(shift)) 'backtab))
+  (should (eq (my/android-keybar-apply-modifiers 'escape '(control)) 'escape)))
+
+(ert-deftest android-keybar-toolbar-decoder-chords ()
   (android-keybar-test-with-state
-    (cl-letf (((symbol-function 'my/android-keybar-sync-lock) #'ignore))
-      (dolist (event '(return linefeed newline 10 13))
-        (setq my/android-keybar-locked-modifiers '(control meta)
-              my/android-keybar-movement-active t)
-        (should (= 13 (my/android-keybar-apply-modifiers event '(control meta))))
-        (should-not my/android-keybar-movement-active)
-        (should (equal my/android-keybar-locked-modifiers '(meta)))))))
+    (my/android-keybar-install)
+    (cl-letf (((symbol-function 'frame-toggle-on-screen-keyboard) #'ignore)
+              ((symbol-function 'my/android-keybar-flash-button) #'ignore))
+      (dolist (case `((control (return) [C-return])
+                      (control (13) [C-return])
+                      (control (10) [C-return])
+                      (control (tool-bar shift return) [C-S-return])
+                      (meta (tool-bar control 13) [C-M-return])
+                      (shift (tool-bar tab) [backtab])
+                      (control (?x tool-bar control ?s) ,(vconcat (kbd "C-x C-s")))
+                      (meta (?x) ,(vconcat (kbd "M-x")))
+                      (alt (?x) ,(vconcat (kbd "A-x")))))
+        (let ((unread-command-events
+               (append (list 'tool-bar (car case)) (copy-sequence (cadr case)))))
+          (should (equal (read-key-sequence-vector nil) (nth 2 case))))
+        (should-not my/android-keybar-armed-modifiers)
+        (should-not my/android-keybar-locked-modifiers)))))
+
+(ert-deftest android-keybar-locked-ctrl-enter-and-release ()
+  (android-keybar-test-with-state
+    (my/android-keybar-toggle-lock 'control)
+    (let ((unread-command-events '(13)))
+      (should (equal (read-key-sequence-vector nil) [C-return])))
+    (should (equal my/android-keybar-locked-modifiers '(control)))
+    (my/android-keybar-toggle-lock 'control)
+    (let ((unread-command-events '(13)))
+      (should (equal (read-key-sequence-vector nil) [13])))))
 
 (ert-run-tests-batch-and-exit "^android-keybar-")

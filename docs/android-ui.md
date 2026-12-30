@@ -10,13 +10,17 @@ so no empty row remains. Manual Hide stays in effect until the keyboard is
 closed and opened again; another request to show an already-open keyboard does
 not override it. Reshowing reinstalls the input decoders without clearing locks.
 
-The Galaxy row is approximately 190 px tall (previously 126 px). The source PNG
-canvases are 102 px tall instead of 68 px, and their painted blocks are 89 px
-tall instead of 59 px: the visible buttons, not just their hit targets, are
-approximately 1.5× taller. The row-width fit produces 80 px images on this phone;
-55 px of extra touch padding above and below preserves the 190 px row height.
-Labels retain the same font size and proportions. Esc, literal Tab, Shift+Tab,
-and Mvmt/Enter behavior are unchanged.
+The six keys are Esc, Tab, Ctrl, Shift, Meta and Alt. Tap a modifier for
+one key, double-tap to lock it and tap a locked modifier to release it.
+Meta+x opens the command prompt. Alt remains the distinct Emacs Alt modifier.
+The chevron hides the row. Scaled 102 px images and variable vertical
+padding keep the Galaxy touch row at approximately 190 px.
+
+The decoder emits GUI events for modified Enter and Tab. In Doom Org,
+Ctrl+Enter runs `+org/insert-item-below`, continuing a list, checkbox or
+heading at the same level. Ctrl+Shift+Enter inserts above. Ctrl+Meta+Enter
+inserts a subheading. Plain Enter keeps its buffer binding and Shift+Tab
+cycles the outline. These behaviors come from the active keymaps.
 
 The PNG assets are tracked. To regenerate them with ImageMagick, run:
 

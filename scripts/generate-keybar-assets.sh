@@ -15,8 +15,8 @@ command -v magick >/dev/null || {
   exit 1
 }
 
-labels=(esc tab ctrl shift meta alt super mvmt)
-texts=(Esc Tab Ctrl Shift Meta Alt Super Mvmt)
+labels=(esc tab ctrl shift meta alt)
+texts=(Esc Tab Ctrl Shift Meta Alt)
 
 for theme in light dark; do
   for state in idle armed locked; do

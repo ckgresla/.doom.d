@@ -14,18 +14,13 @@
       (control "Ctrl" control "ctrl")
       (shift "Shift" shift "shift")
       (meta "Meta" meta "meta")
-      (alt "Alt" alt "alt")
-      (super "Super" super "super")
-      (movement "Mvmt" movement "mvmt")))
+      (alt "Alt" alt "alt")))
 
   (defvar my/android-keybar-armed-modifiers nil
     "Modifiers selected for the next input event.")
 
   (defvar my/android-keybar-locked-modifiers nil
     "Modifiers kept active until their toolbar button is tapped again.")
-
-  (defvar my/android-keybar-movement-active nil
-    "Non-nil when Mvmt, rather than Ctrl itself, owns the Control lock.")
 
   (defvar my/android-keybar-hidden nil
     "Non-nil when the Android modifier bar is completely hidden.")
@@ -43,11 +38,12 @@
   (defvar my/android-keybar-saved-translation nil)
   (defvar my/android-keybar-saved-conversion-override nil)
   (defvar my/android-keybar-scale 1.0)
-  (defvar my/android-keybar-vertical-padding 55
-    "Extra pixels above and below each key's clickable image.
-Together with the fitted 80px images this keeps 190px targets on the Galaxy.
-The source images themselves are now 1.5 times taller, without stretching
-the key labels; padding alone would enlarge only the invisible touch target.")
+  (defconst my/android-keybar-target-height 190
+    "Total button height in pixels on the Galaxy, including touch padding.")
+
+  (defun my/android-keybar-padding (scale)
+    "Keep the row height stable as SCALE changes with frame width."
+    (max 0 (round (- my/android-keybar-target-height (ceiling (* 102 scale))) 2)))
 
   (defun my/android-keybar-image-scale ()
     "Fit the accessory keys on one row at the current frame width."
@@ -69,8 +65,6 @@ the key labels; padding alone would enlarge only the invisible touch target.")
         (eq frame-background-mode 'dark)))
 
   (defun my/android-keybar-state (modifier name)
-    (when (eq modifier 'movement)
-      (setq modifier 'control))
     (cond ((member name my/android-keybar-flashed-buttons) 'armed)
           ((memq modifier my/android-keybar-locked-modifiers) 'locked)
           ((memq modifier my/android-keybar-armed-modifiers) 'armed)
@@ -110,11 +104,9 @@ the key labels; padding alone would enlarge only the invisible touch target.")
           (define-key-after
             map (vector name)
             `(menu-item ,label ignore
-                        :help ,(cond ((eq modifier 'movement)
-                                     "Escape, then toggle persistent Control")
-                                    (modifier
-                                     (format "%s: tap once for the next key; twice to lock" label))
-                                    (t "Escape: quit or cancel"))
+                        :help ,(if modifier
+                                   (format "%s: tap once for the next key; twice to lock" label)
+                                 (if (eq name 'tab) "Tab" "Escape: quit or cancel"))
                         :image ,(my/android-keybar-image
                                  asset modifier)))))
       (define-key-after
@@ -128,6 +120,7 @@ the key labels; padding alone would enlarge only the invisible touch target.")
   (defun my/android-keybar-refresh ()
     (set-frame-parameter nil 'my/android-keybar-width (frame-pixel-width))
     (setq my/android-keybar-scale (my/android-keybar-image-scale))
+    (setq tool-bar-button-margin (cons 0 (my/android-keybar-padding my/android-keybar-scale)))
     (setq secondary-tool-bar-map (my/android-keybar-build-map))
     (force-mode-line-update t)
     (redisplay))
@@ -170,31 +163,23 @@ the key labels; padding alone would enlarge only the invisible touch target.")
                     '(tool-bar menu-bar scroll-bar mouse-movement
                       escape ignore return linefeed newline 10 13)))))
 
-  (defun my/android-keybar-return-event-p (event)
-    "Return non-nil when EVENT is one of Android's Return spellings."
-    (or (memq event '(10 13 return linefeed newline))
-        (memq (event-basic-type event)
-              '(10 13 return linefeed newline))))
-
   (defun my/android-keybar-apply-modifiers (event modifiers)
-    "Apply MODIFIERS to EVENT, leaving Return and UI events unchanged."
-    (cond
-     ;; Android may send the GUI event <return>, while Doom/Evil generally
-     ;; bind RET (character 13).  Canonicalize every Return spelling to RET,
-     ;; and never apply a held keybar modifier to it.  In particular, Enter
-     ;; remains usable while the Mvmt layer keeps Control locked.
-     ((my/android-keybar-return-event-p event)
-      (my/android-keybar-exit-movement)
-      13)
-     ;; Unexpected Keyboard reports Shift+Tab as the canonical `backtab'
-     ;; event.  Applying Shift as a character bit to ASCII TAB (9) would
-     ;; incorrectly produce the letter I instead.
-     ((or (eq event 9)
-          (eq (event-basic-type event) 'tab))
-      (if (memq 'shift modifiers) 'backtab event))
-     ((my/android-keybar-keyboard-event-p event)
-      (tool-bar-apply-modifiers event modifiers))
-     (t event)))
+    "Merge MODIFIERS with EVENT, preserving distinct GUI key chords.
+ASCII RET, LF and TAB are already control characters.  Use the GUI
+key name before adding modifiers so Ctrl+Enter cannot collapse to C-m."
+    (let* ((held (and (symbolp event) (event-modifiers event)))
+           (base (event-basic-type event))
+           (mods (append modifiers held)))
+      (cond
+       ((or (memq event '(10 13)) (memq base '(return linefeed newline)))
+        (if mods (event-convert-list (append mods '(return))) 13))
+       ((or (eq event 9) (eq base 'tab))
+        (cond ((null mods) event)
+              ((cl-every (lambda (m) (eq m 'shift)) mods) 'backtab)
+              (t (event-convert-list (append mods '(tab))))))
+       ((my/android-keybar-keyboard-event-p event)
+        (tool-bar-apply-modifiers event modifiers))
+       (t event))))
 
   (defun my/android-keybar-translate-locked (_prompt)
     "Apply locked modifiers to the event currently being translated."
@@ -239,11 +224,8 @@ the key labels; padding alone would enlarge only the invisible touch target.")
 
   (defun my/android-keybar-toggle-lock (modifier)
     (if (memq modifier my/android-keybar-locked-modifiers)
-        (progn
-          (setq my/android-keybar-locked-modifiers
-                (delq modifier my/android-keybar-locked-modifiers))
-          (when (eq modifier 'control)
-            (setq my/android-keybar-movement-active nil)))
+        (setq my/android-keybar-locked-modifiers
+              (delq modifier my/android-keybar-locked-modifiers))
       (push modifier my/android-keybar-locked-modifiers))
     (setq my/android-keybar-armed-modifiers
           (delq modifier my/android-keybar-armed-modifiers))
@@ -285,7 +267,7 @@ the key labels; padding alone would enlarge only the invisible touch target.")
                   (my/android-keybar-hide)
                   (setq event 'ignore))
                  ((not (memq event-modifier
-                             '(alt super hyper shift control meta)))
+                             '(alt shift control meta)))
                   (user-error "Unknown keybar event %s" event-modifier))
                  ((eq event-modifier last-modifier)
                   (my/android-keybar-toggle-lock event-modifier)
@@ -322,25 +304,6 @@ the key labels; padding alone would enlarge only the invisible touch target.")
       (my/android-keybar-flash-button name)
       ;; Match the hardware key; context-specific behavior belongs in keymaps.
       (vector event)))
-
-  (defun my/android-keybar-movement-decoder (_prompt)
-    "Send Escape and toggle the persistent Control movement layer."
-    (if my/android-keybar-movement-active
-        (my/android-keybar-exit-movement)
-      (unless (memq 'control my/android-keybar-locked-modifiers)
-        (my/android-keybar-toggle-lock 'control))
-      (setq my/android-keybar-movement-active t)
-      (my/android-keybar-refresh))
-    [escape])
-
-  (defun my/android-keybar-exit-movement ()
-    "Release Mvmt's Control lock, preserving every other locked modifier."
-    (when my/android-keybar-movement-active
-      (setq my/android-keybar-movement-active nil
-            my/android-keybar-locked-modifiers
-            (delq 'control my/android-keybar-locked-modifiers))
-      (my/android-keybar-sync-lock)
-      (my/android-keybar-refresh)))
 
   (defun my/android-keybar-hide (&optional automatic)
     "Hide the entire row.  AUTOMATIC does not set the manual Hide latch."
@@ -434,8 +397,7 @@ the normal full-screen, docked-keyboard layout, not floating IMEs or split-scree
     (setq my/android-keybar-hidden
           (not (and my/android-keybar-keyboard-visible
                     (not my/android-keybar-manually-hidden))))
-    (setq tool-bar-button-margin (cons 0 my/android-keybar-vertical-padding)
-          tool-bar-button-relief 0
+    (setq tool-bar-button-relief 0
           tool-bar-always-show-default t
           android-intercept-control-space t)
     (when (boundp 'tool-bar-position)
@@ -451,9 +413,7 @@ the normal full-screen, docked-keyboard layout, not floating IMEs or split-scree
       (when-let ((modifier (nth 2 button)))
         (define-key input-decode-map
                     (vector 'tool-bar (car button))
-                    (if (eq modifier 'movement)
-                        #'my/android-keybar-movement-decoder
-                      (my/android-keybar-input-decoder modifier)))))
+                    (my/android-keybar-input-decoder modifier))))
     (define-key input-decode-map [tool-bar escape]
                 (my/android-keybar-literal-decoder "esc" 'escape))
     ;; Match the terminal-style event sent by Unexpected Keyboard.  `[tab]'
