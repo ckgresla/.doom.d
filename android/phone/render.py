@@ -24,6 +24,27 @@ rows = json.loads(
         [os.environ.get("EMACS", "emacs"), "-Q", "--batch", "-l", str(fixture)]
     )
 )
+# Query the same completion engines used by the Doom profile.
+emacs = [os.getenv("EMACS", "emacs"), "-Q", "--batch"]
+version = subprocess.check_output(
+    emacs + ["--eval", "(princ emacs-version)"], text=True
+).strip()
+build = Path(
+    os.getenv(
+        "DOOM_BUILD", Path.home() / ".emacs.d/.local/straight" / f"build-{version}"
+    )
+)
+loads = [
+    arg
+    for package in ("compat", "orderless", "vertico")
+    for arg in ("-L", str(build / package))
+]
+sessions = json.loads(
+    subprocess.check_output(
+        emacs + loads + ["-l", str(fixture.with_name("completions.el"))]
+    )
+)
+mx = dict(zip(("recent", "org", "multi", "fill"), sessions, strict=True))
 S = 2.5
 
 
@@ -388,25 +409,7 @@ def ico(name, x, y, c=None, w=1.65, scale=1):
         L((6.5, -2), (6.5, 6))
 
     if name == "wand":
-        L((-7, 6), (2, -3), (4, -1), (-5, 8), (-7, 6))
-        L((0, -1), (2, 1))
-        for cx, cy, r in [(-3.8, -4.6, 3.3), (6, -6.5, 2.1), (5.7, 4.5, 2.5)]:
-            D.polygon(
-                [
-                    coords(x + cx + a * r, y + cy + b * r)
-                    for a, b in [
-                        (0, -1),
-                        (0.26, -0.26),
-                        (1, 0),
-                        (0.26, 0.26),
-                        (0, 1),
-                        (-0.26, 0.26),
-                        (-1, 0),
-                        (-0.26, -0.26),
-                    ]
-                ],
-                fill=c,
-            )
+        wand(x, y, c)
     if name == "wrap":
         L((-8, -6), (8, -6))
         L((-8, 0), (5, 0), (8, 2), (8, 4), (5, 6), (0, 6))
@@ -415,11 +418,78 @@ def ico(name, x, y, c=None, w=1.65, scale=1):
     if name == "bar":
         roundedStroke(x - 9, y - 7, 18, 14, 3, c, w)
         L((-8, 2), (8, 2))
-    if name == "nib":
-        L((-9, 9), (-6, -2), (4, -6), (7, -3), (3, 6), (-9, 9))
-        L((2, -7), (5, -10), (10, -5), (7, -2))
-        R(-1, 1, 2.3)
-        L((-8, 8), (-2.5, 2.5))
+
+
+def wand(x, y, ink, active=False):
+    """Draw the rounded tool at 12x before sampling to the phone grid."""
+    k = 12
+    icon = Image.new("RGBA", (32 * k, 32 * k))
+    draw = ImageDraw.Draw(icon)
+    paper = p.bg
+
+    def cap(a, b, r, color):
+        a, b, r = round((16 + a) * k), round((16 + b) * k), round(r * k)
+        draw.rounded_rectangle((a, 16 * k - r, b, 16 * k + r), r, fill=color)
+
+    cap(-10.7, 10.7, 2.35, ink)
+    cap(3.3, 9.45, 1.08, paper)
+    draw.rectangle(
+        (round(19.35 * k), round(14.92 * k), round(22 * k), round(17.08 * k)),
+        fill=paper,
+    )
+    icon = icon.rotate(46, resample=Image.Resampling.BICUBIC)
+    if active:
+        draw = ImageDraw.Draw(icon)
+        for cx, cy, r in [(-5, -6.5, 4), (4.1, -12.4, 2.1), (9, 3.5, 3)]:
+            draw.polygon(
+                [
+                    ((16 + cx + u * r) * k, (16 + cy + v * r) * k)
+                    for u, v in [
+                        (0, -1),
+                        (0.27, -0.27),
+                        (1, 0),
+                        (0.27, 0.27),
+                        (0, 1),
+                        (-0.27, 0.27),
+                        (-1, 0),
+                        (-0.27, -0.27),
+                    ]
+                ],
+                fill=ink,
+            )
+    icon = icon.resize(coords(32, 32), Image.Resampling.LANCZOS)
+    im.paste(icon, coords(x - 16, y - 16), icon)
+
+
+def cursor_icon(x, y, mode, ink):
+    """A block cursor, insertion caret and selection with two handles."""
+    if mode == "normal":
+        rect(x - 7.5, y - 8, x + 7.5, y + 8, ink, 4)
+        for dx in (-2.6, 2.6):
+            rect(x + dx - 0.9, y - 2, x + dx + 0.9, y + 1.6, p.bg, 0.85)
+    elif mode == "insert":
+        # Flared ends of the text caret.
+        for sign in (-1, 1):
+            path(
+                [
+                    (x - 5, y + sign * 8),
+                    (x - 2, y + sign * 8),
+                    (x, y + sign * 6),
+                    (x + 2, y + sign * 8),
+                    (x + 5, y + sign * 8),
+                ],
+                ink,
+                1.75,
+            )
+            for dx in (-5, 5):
+                circle(x + dx, y + sign * 8, 0.8, ink)
+        line(x, y - 6, x, y + 6, ink, 1.9)
+    else:
+        rect(x - 7, y - 5.5, x + 7, y + 5.5, "#525257" if night else "#D9D9DE", 1)
+        for sign in (-1, 1):
+            line(x + sign * 7, y - sign * 5.5, x + sign * 7, y + sign * 7, ink, 1.5)
+            circle(x + sign * 7, y + sign * 7, 2.25, ink)
+            rect(x + sign * 2.3 - 0.8, y - 1.7, x + sign * 2.3 + 0.8, y + 1.7, ink, 0.8)
 
 
 def toolbar():
@@ -428,28 +498,22 @@ def toolbar():
     ico("more", 402, 62, p.fg, 1.8)
 
 
-def modebar(mode, y, heading, dirty=False):
+def modebar(mode, y, heading, dirty=False, active=False):
     ink = "#FFFFFF" if night else "#000000"
-    symbol = {"normal": "file", "insert": "nib", "visual": "search"}[mode]
-    line(18, y - 25, 414, y - 25, p.rule, 0.65)
-    ico(symbol, 37, y, ink, 1.45, 0.83)
-    ico("wand", W - 37, y, ink, 1.4)
-
-    # Center both labels as one breadcrumb, leaving equal margins at the ends.
-    filename = "info.org"
-    text_size = 14
-    gap = 34
-    name_width = measure(filename, text_size, 600, family)
-    max_heading = W - 2 * 76 - name_width - gap
-    while measure(heading, text_size, 400, family) > max_heading:
-        heading = heading.rstrip("…")[:-1] + "…"
-    heading_width = measure(heading, text_size, 400, family)
-    start = (W - name_width - heading_width - gap) / 2
-    end = faceText(start, y + 5, filename, text_size, p.fg, 600)
+    line(16, y - 21, W - 16, y - 21, p.rule, 0.65)
+    cursor_icon(30, y, mode, ink)
+    if active:
+        circle(W - 30, y, 18, p.model)
+    wand(W - 30, y, ink, active)
+    start = 57
+    end = faceText(start, y + 5, "info.org", 14, p.fg, 600)
     if dirty:
-        circle(start - 9, y, 2.2, ink)
-    ico("go", end + gap / 2, y, p.faint, 1.35, 0.8)
-    faceText(end + gap, y + 5, heading, text_size, p.muted, 400)
+        circle(end + 7, y, 2, ink)
+    ico("go", end + 19, y, p.faint, 1.35, 0.8)
+    left = end + 36
+    while measure(heading, 14, 400, family) > W - 62 - left:
+        heading = heading.rstrip("…")[:-1] + "…"
+    faceText(left, y + 5, heading, 14, p.muted, 400)
 
 
 def orgtext(kind, limit):
@@ -470,7 +534,7 @@ def orgtext(kind, limit):
     if kind == "continued":
         skip = {n + 1 for n in skip}
 
-    start = 117
+    start = 117 - (100 if kind in mx else 0)
     for rownum, (n, pre, txt) in enumerate(
         [(i, a, b) for i, (a, b) in enumerate(document, 1) if i not in skip]
     ):
@@ -480,9 +544,9 @@ def orgtext(kind, limit):
         depth = len(txt) - len(txt.lstrip("*"))
         if depth:
             lev = depth
-        if not txt:
+        if not txt or y < 110:
             continue
-        if n == at and kind == "normal":
+        if n == at and kind in ("normal", "pressed"):
             rect(0, y - 15, W, y + 4, p.cast)
         for i in range(lev - int(bool(depth))):
             x = gx(i * 2 + 0.5)
@@ -526,7 +590,7 @@ def orgtext(kind, limit):
                 )
             if n == at and kind == "edit":
                 txt += " Try matte."
-            block = n == at and kind == "normal"
+            block = n == at and kind in ("normal", "pressed")
             end = faceText(gx(pre), y, txt[:-1] if block else txt, size, p.body, 400)
             if block:
                 rect(
@@ -626,34 +690,68 @@ def drawer():
 
 def actions():
     dim()
-    sheet(245)
-    ui(25, 302, "Quick commands", 19, p.fg, 650)
-    circle(392, 296, 17, p.model)
-    ico("close", 392, 296, p.muted)
+    # Anchor the menu to its trigger so the editor remains visible.
+    circle(402, 62, 19, p.bg)
+    ico("more", 402, 62, p.fg, 1.8)
+    floatbox(68, 91, 420, 614, 22, p.bg)
     for i, row in enumerate(
         [
             ("org", "Find a heading", "SPC m g g"),
             ("search", "Search buffer", "SPC s s"),
             ("task", "Change TODO state", "SPC m t"),
             ("pen", "Capture", "SPC n n"),
-        ]
-    ):
-        action(35, 348 + i * 49, *row, right=400)
-    line(24, 529, 408, 529, p.rule, 0.7)
-    for i, row in enumerate(
-        [
             ("save", "Save buffer", "SPC f s"),
             ("sync", "Sync Life", "SPC g S"),
             ("type", "Writing font", "go"),
             ("bar", "Hide mode line", "SPC t m"),
             ("wrap", "Turn on Auto Fill", "SPC t a"),
+            ("wand", "All commands", "M-x"),
         ]
     ):
-        action(35, 562 + i * 49, *row, right=400)
-    rect(20, 809, 412, 861, p.model, 26)
-    ico("wand", 45, 835)
-    ui(72, 840, "All commands", 15, p.fg, 580)
-    write(390, 840, "M-x", 14, p.hint, 600, "m", "r")
+        cy = 124 + i * 48 + 10 * (i >= 4) + 10 * (i >= 6) + 10 * (i >= 9)
+        if i in (4, 6, 9):
+            line(86, cy - 29, 402, cy - 29, p.rule, 0.7)
+        action(96, cy, *row, right=400)
+
+
+def command_prompt(state):
+    """Keep the Vertico prompt, count, history order and match faces."""
+    data = mx[state]
+    y = 296  # Keep the prompt still while candidates narrow.
+    rect(0, y, W, 650, p.bg)
+    line(0, y, W, y, p.rule, 1)
+    write(18, y + 33, data["count"], 13, p.muted, 500)
+    x = write(94, y + 34, "M-x ", 15, p.hint, 600)
+    x = write(x, y + 34, data["query"], 15, p.fg)
+    rect(x + 1, y + 19, x + 2.6, y + 37, p.cursor)
+    ico("close", 402, y + 28, p.muted)
+    line(16, y + 54, W - 16, y + 54, p.rule, 0.65)
+    keys = {
+        "auto-fill-mode": "SPC t a",
+        "visual-line-mode": "SPC t w",
+        "org-toggle-checkbox": "SPC m x",
+        "org-capture": "SPC n n",
+        "org-todo": "SPC m t",
+        "org-toggle-inline-images": "C-c C-i",
+    }
+    for i, runs in enumerate(data["items"]):
+        label = "".join(chunk for chunk, _ in runs)
+        binding = keys.get(label, "")
+        cy = y + 83 + 48 * i
+        if not i:
+            rect(9, cy - 22, W - 9, cy + 22, p.focus, 10)
+        x = 20
+        for chunk, face_id in runs:
+            ink = (
+                (p.hint if face_id == "orderless-match-face-0" else p.sky)
+                if face_id
+                else p.fg
+            )
+            x = write(x, cy + 5, chunk, 14.6, ink, 700 if face_id else 400)
+        if binding and x + 15 + measure(binding, 12.3) < W - 20:
+            write(W - 20, cy + 4.5, binding, 12.3, p.muted, 400, "m", "r")
+        assert x < W - 12, label
+    keyboard(650, "")
 
 
 def prompt(variant):
@@ -662,10 +760,8 @@ def prompt(variant):
     sheet(y)
     rect(16, y + 30, 416, y + 78, p.model, 24)
     lead, query, key, section = {
-        "mx": ("M-x", "org-", "", "Matching commands"),
         "jump": ("Heading", "co", "SPC m g g", "info.org"),
         "switch": ("Buffer", "", "SPC b b", "Open buffers"),
-        "recent": ("M-x", "", "", "Recent commands"),
     }[variant]
     x = write(34, y + 60, lead, 15, p.hint, 600)
     x = write(x + 13, y + 60, query, 15, p.fg, 400)
@@ -674,38 +770,15 @@ def prompt(variant):
         ui(
             x + 10,
             y + 59,
-            "Type a command" if lead == "M-x" else "Find a buffer",
+            "Find a buffer",
             14,
             p.muted,
             440,
         )
     ico("close", 392, y + 54, p.muted)
     group(26, y + 109, section)
-    if key:
-        write(404, y + 109, key, 12, p.muted, 400, "m", "r")
-    else:
-        ui(
-            405,
-            y + 109,
-            "1 / 4" if variant == "recent" else "1 / 68",
-            12,
-            p.muted,
-            520,
-            "r",
-        )
+    write(404, y + 109, key, 12, p.muted, 400, "m", "r")
     items = {
-        "mx": [
-            ("org-todo", "SPC m t"),
-            ("org-capture", "SPC n n"),
-            ("org-agenda", "SPC n a"),
-            ("org-toggle-checkbox", "SPC m x"),
-        ],
-        "recent": [
-            ("consult-org-heading", "SPC m g g"),
-            ("my/life-sync", "SPC g S"),
-            ("my/writing-variable-pitch", "SPC t n"),
-            ("org-agenda", "SPC n a"),
-        ],
         "jump": [("Contact sheets", "5"), ("Cotton rag", "11")],
         "switch": [
             ("inbox.org", "Org"),
@@ -737,19 +810,7 @@ def prompt(variant):
         if i == 0:
             rect(14, cy - 22, 418, cy + 22, p.focus, 14)
         c = p.hint if i == 0 else p.muted
-        ico(
-            "file"
-            if variant == "switch"
-            else "history"
-            if variant == "recent"
-            else "org"
-            if variant == "jump"
-            else "cmd",
-            37,
-            cy,
-            c,
-            1.5,
-        )
+        ico("file", 37, cy, c, 1.5)
         write(
             61,
             cy + 5,
@@ -815,13 +876,15 @@ def shot(fam, dark, kind, show_mode_line=True):
     edit = kind in ("edit", "armed", "continued")
     toolbar()
     bottom = 650 if edit else 911
-    heading = orgtext(kind, bottom - (62 if show_mode_line else 12))
-    if show_mode_line:
+    limit = 284 if kind in mx else bottom - (54 if show_mode_line else 12)
+    heading = orgtext(kind, limit)
+    if show_mode_line and kind not in mx:
         modebar(
             "insert" if edit else "visual" if kind == "visual" else "normal",
-            bottom - 25,
+            bottom - 21,
             heading,
             dirty=kind in ("edit", "continued"),
+            active=kind == "pressed",
         )
     if edit:
         keyboard(650, "Ctrl" if kind == "armed" else "")
@@ -834,9 +897,11 @@ def shot(fam, dark, kind, show_mode_line=True):
         fonts()
     if kind == "tasks":
         tasks()
-    if kind in ("mx", "switch", "recent", "jump"):
+    if kind in mx:
+        command_prompt(kind)
+    if kind in ("switch", "jump"):
         prompt(kind)
-    nav(1 if edit or kind in ("mx", "switch", "recent", "jump") else 0)
+    nav(1 if edit or kind in mx or kind in ("switch", "jump") else 0)
     return im
 
 
@@ -853,11 +918,13 @@ def pair(a, b, name):
     canvas.resize((1560, 1640), Image.Resampling.LANCZOS).save(out / (name + ".png"))
 
 
-pair(("m", False, "normal"), ("m", False, "edit"), "01-page-and-pen")
-pair(("i", True, "visual"), ("i", True, "edit"), "02-visual-and-insert")
-pair(("m", False, "armed"), ("m", False, "continued"), "03-ctrl-enter")
-pair(("m", False, "edit"), ("m", False, "edit", False), "04-toggle")
-pair(("m", True, "normal"), ("m", True, "mx"), "05-wand")
-pair(("m", False, "drawer"), ("i", False, "actions"), "06-menus")
-pair(("m", False, "switch"), ("i", False, "fonts"), "07-buffers-and-type")
-pair(("i", True, "jump"), ("m", True, "tasks"), "08-org")
+pair(("m", False, "normal"), ("m", False, "edit"), "01-cursors")
+pair(("i", True, "visual"), ("i", True, "edit"), "02-selection")
+pair(("m", False, "pressed"), ("m", False, "recent"), "03-wand")
+pair(("m", True, "org"), ("m", True, "multi"), "04-orderless")
+pair(("m", False, "drawer"), ("m", False, "actions"), "05-menus")
+pair(("m", False, "recent"), ("m", False, "fill"), "06-fill")
+pair(("m", False, "armed"), ("m", False, "continued"), "07-ctrl-enter")
+pair(("m", False, "edit"), ("m", False, "edit", False), "08-toggle")
+pair(("m", False, "switch"), ("i", False, "fonts"), "09-buffers-and-type")
+pair(("i", True, "jump"), ("m", True, "tasks"), "10-org")

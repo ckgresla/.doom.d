@@ -2,6 +2,8 @@
 ;; Run: emacs --batch -Q -l tests/android-config-test.el
 (require 'ert)
 (require 'cl-lib)
+(require 'touch-screen)
+(require 'org)
 
 (defvar jit-lock-defer-time)
 (defconst android-config-test-directory
@@ -78,18 +80,43 @@
         (should (eq fast-but-imprecise-scrolling fast-scroll))
         (should (equal jit-lock-defer-time defer-time))))))
 
+(defun android-config-test-install-org-defaults ()
+  "Register the Android Org setup without loading the rest of Doom."
+  (eval (android-config-test-single-form
+         "+android.el"
+         (lambda (form) (and (eq (car-safe form) 'defun)
+                             (eq (cadr form) 'my/android-org-writing-defaults)))))
+  (eval (android-config-test-single-form
+         "+android.el"
+         (lambda (form)
+           (and (eq (car-safe form) 'add-hook)
+                (equal (nth 2 form) '(function my/android-org-writing-defaults)))))))
+
+(ert-deftest android-config-org-precision-touch-dispatch ()
+  (let ((org-mode-hook nil)
+        (global-value (default-value 'touch-screen-precision-scroll))
+        (touch-screen-current-tool (make-list 10 nil))
+        motions)
+    (android-config-test-install-org-defaults)
+    (save-window-excursion
+      (with-temp-buffer
+        (org-mode)
+        (should (local-variable-p 'touch-screen-precision-scroll))
+        (should touch-screen-precision-scroll)
+        (set-window-buffer (selected-window) (current-buffer))
+        ;; Exercise the real touchscreen handler up to the native display.
+        (cl-letf (((symbol-function 'pixel-scroll-precision-scroll-down-page)
+                   (lambda (delta) (push delta motions)))
+                  ((symbol-function 'pixel-scroll-precision-scroll-up-page)
+                   (lambda (delta) (push (- delta) motions))))
+          (dolist (delta '(1 2 7 -3 -1 -18 12))
+            (touch-screen-scroll (list 'touchscreen-scroll (selected-window) 0 delta)))
+          (should (equal (nreverse motions) '(1 2 7 -3 -1 -18 12))))))
+    (should (eq global-value (default-value 'touch-screen-precision-scroll)))))
+
 (ert-deftest android-config-org-soft-wrap-and-manual-fill ()
-  (require 'org)
   (let ((org-mode-hook nil))
-    (eval (android-config-test-single-form
-           "+android.el"
-           (lambda (form) (and (eq (car-safe form) 'defun)
-                               (eq (cadr form) 'my/android-org-writing-defaults)))))
-    (eval (android-config-test-single-form
-           "+android.el"
-           (lambda (form)
-             (and (eq (car-safe form) 'add-hook)
-                  (equal (nth 2 form) '(function my/android-org-writing-defaults))))))
+    (android-config-test-install-org-defaults)
     ;; Simulate the common 80-column setting even when registered later.
     (add-hook 'org-mode-hook (lambda () (setq-local fill-column 80) (auto-fill-mode 1)))
     (with-temp-buffer

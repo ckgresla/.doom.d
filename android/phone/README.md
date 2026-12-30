@@ -6,7 +6,7 @@ They do not require an APK, network access, Git credentials, or access to any pe
 
 ## Rebuild locally
 
-From the Doom repository root, run the following with Emacs, Python 3 and Pillow
+From the Doom repository root, use Emacs with the installed Vertico, Orderless and Compat packages, Python 3.10+ and Pillow
 (tested with 12.1.1). The renderer expects JetBrainsMonoNL-Regular.ttf,
 JetBrainsMonoNL-Medium.ttf, JetBrainsMonoNL-SemiBold.ttf,
 JetBrainsMonoNL-Bold.ttf and InterVariable.ttf in a single directory.
@@ -23,8 +23,13 @@ emacs -Q --batch -l android/phone/org-test.el -l tests/android-keybar-test.el
 ```
 
 The renderer calls Emacs to measure the Org indentation of [a synthetic buffer](fixture.el),
-then draws eight pairs of screenshots. The keyboard and touch states are simulated.
-Pair 04 shows the mode line toggle. Pair 05 shows the wand and M-x prompt. Set
+then draws ten pairs of screenshots. The keyboard and touch states are simulated.
+Pairs 03, 04 and 06 use [Emacs completion data](completions.el) with synthetic history.
+Orderless supplies the match faces and Vertico sorts candidates and formats counts.
+The command table comes from a clean batch session with Org loaded. The total
+can differ from a live Doom session. Shortcut annotations are examples from this profile.
+Set `DOOM_BUILD` to the package build directory if it differs from
+`~/.emacs.d/.local/straight/build-<emacs-version>`. Set
 `EMACS` to select a different Emacs executable. Set `DOOM_ROOT` if the Doom
 installation used by the integration test is outside `~/.emacs.d`. To test with a
 particular Org version, put `-L /path/to/org` before the first `-l`.
@@ -43,11 +48,11 @@ The 1080 × 2340 source frames use 37 px type with a 50 px baseline step from th
 
 Follow the Android system theme through the existing Doom appearance hook. Use white and graphite (`#FFFFFF` and `#18181B`), charcoal and light gray for text, restrained periwinkle and sky for hierarchy, rose for TODO and mint for completion. Use a single low-contrast rule between editor and modeline. Keep Org tags, cookies, checkboxes, scheduled timestamps and fold ellipses inline.
 
-**Menu and mode line.** The status area and both bars share the editor surface. Keep the top-left drawer and top-right overflow targets transparent. The mode line and modifier row each occupy 50 dp in the preview. Use 15–17 dp black or white icons with at least 48 dp touch targets. The page, pen nib and magnifier indicate Normal, Insert and Visual. Announce the full state to accessibility services. Center the buffer name and current Org heading together. Tap the name to switch buffers, the heading to search the outline and the wand to run M-x. The dot marks unsaved edits. Give long headings an ellipsis. When no heading is available, center the buffer name alone. Use Emacs's buffer-local mode line visibility for the entire row and reclaim its height when hidden.
+**Menu and mode line.** The top-left drawer contains recent files and open buffers. Tap the top-right ellipsis for Quick commands directly below the button. The mode line is 42 dp tall above a 50 dp modifier row. Small monochrome icons represent the block cursor, insertion caret and visual selection. Keep a generous touch area around the wand. Show sparkles only during its press. Align the buffer name and nearest Org heading on the left. Tap the buffer name to switch buffers, the heading to search, or the wand for M-x. A dot marks unsaved changes. Hide the entire row when Emacs hides the mode line.
 
 **Phone writing defaults.** In Android Org buffers, soft wrapping fits text to the window. Auto Fill starts off, leaving the stored line breaks alone. Turning it on restores the existing 80-column policy. The writing views follow mode line visibility across font changes by default. An explicit `DOOM_WRITING_HIDE_MODELINE` setting still takes precedence.
 
-**Minibuffer.** Keep Vertico and Consult. Search results and buffer candidates expand from the echo area above the keyboard. A selected row gets a faint background and a slim marker. Match text and parent headings help distinguish identically named entries. Keep the note visible while typing. Return restores the selected editor window and reveals the chosen heading. Cancel restores the prior point. Keep actual Emacs splits, window navigation and popup dismissal.
+**Minibuffer.** Keep Vertico and Consult. M-x shows the current index and total before the prompt. Use the active command history and Orderless highlights. Keep the prompt stationary as results narrow. Pass selection, Return and cancellation to Emacs. Search results and buffer candidates expand from the echo area above the keyboard. A selected row gets a faint background and a slim marker. Match text and parent headings help distinguish identically named entries. Keep the note visible while typing. Return restores the selected editor window and reveals the chosen heading. Cancel restores the prior point. Keep actual Emacs splits, window navigation and popup dismissal.
 
 ## Bindings and gestures
 
@@ -77,6 +82,15 @@ These are the intended phone bindings. Confirm the active maps on the target Doo
 | Hide the accessory row | Tap the down chevron. Reopen the keyboard to restore it |
 
 Keep **Esc · Tab · Ctrl · Shift · Meta · Alt** and a collapse chevron. Tap to arm a modifier, double-tap to lock and tap again to release. Alt remains distinct from Meta. Respect manual hiding until the keyboard reopens. Preserve touch target height and restore the editor area when the keyboard closes. Keep Android Back available to dismiss the keyboard.
+
+## Touch scrolling acceptance test
+
+The Android Org hook enables `touch-screen-precision-scroll` locally. The test covers signed pixel deltas through the Emacs touch dispatcher. Frame delivery, fling behavior and input latency remain unmeasured.
+
+1. Load `android/phone/scroll-study.el` from the Doom repository with `M-x load-file`. Run `M-x phone-scroll-study`. This creates a disposable buffer of 2,000 synthetic sections, including nested headings, checkboxes, soft wraps and long lines. It does not visit a notes file.
+2. Run `M-x phone-scroll-study-toggle` to switch between line and pixel movement from the same heading. Use `M-x phone-scroll-study-reset` to repeat the current path. Discard the buffer when done.
+3. Compare slow one-finger tracking, rapid reversals, short flicks, flings and immediate stops. Repeat with the keyboard open and closed and while crossing folded text. Check that taps still place point correctly, selection handles remain attached, no input arrives late and scrolling never edits text.
+4. On the same phone at the same refresh rate, capture frame timelines for five matching passes per path. Separate cold fontification from warmed runs. Measure time to first motion, missed frame deadlines and the longest run of late frames. Compare the same gestures in a known smooth app. Treat repeated stalls, visible stepping and delayed stops as release blockers. If frame deadlines slip, separate touch delivery, Lisp redisplay and fontification, bitmap transfer and Android drawing before tuning. Keep buffer contents out of traces.
 
 ## Implementation recipe
 

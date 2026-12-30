@@ -8,11 +8,14 @@
 
 ;; Doom skips fontification when input was pending at command start.  Android
 ;; IME actions can then leave a newly displayed buffer plain until the next
-;; command.  Restore Emacs's default; keep normal JIT/scrolling behavior intact.
+;; command.  Restore Emacs's default and keep normal JIT behavior intact.
 (setq redisplay-skip-fontification-on-input nil)
 
 (defun my/android-org-writing-defaults ()
-  "Wrap Org prose to the screen without writing hard line breaks."
+  "Use screen-width wrapping and pixel-based touch movement in Org."
+  ;; The touch translator consults this in the target window's buffer.
+  ;; Leave wheel bindings, PDF gestures and keyboard scrolling alone.
+  (setq-local touch-screen-precision-scroll t)
   (auto-fill-mode -1)
   (visual-line-mode 1))
 
