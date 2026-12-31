@@ -12,6 +12,29 @@
         (funcall fn)
         (push (* 1000.0 (float-time (time-subtract (current-time) start))) samples)))
     (push (cons name (vconcat (nreverse samples))) phone-samples)))
+(defvar phone-counters nil)
+(defun phone-bench-pinch (mobile)
+  ;; Replay 60 input samples against the current real Emacs window.
+  ;; Keep the complete touch handler, redisplay and mode hooks in the timings.
+  (require 'face-remap)
+  (let ((count 0) (touch-screen-aux-tool (make-vector 10 nil))
+        (step 0) (text-scale-mode-step 1.2)
+        (tick (buffer-chars-modified-tick)))
+    (let ((text-scale-mode-hook (cons (lambda () (cl-incf count)) text-scale-mode-hook)))
+      (phone-measure
+       'pinch_sample_ms 60
+       (lambda ()
+         (let* ((ratio (+ 1.0 (* 0.02 (min step (- 60 step)))))
+                (pos (posn-at-x-y (/ (window-body-width nil t) 2)
+                                  (/ (window-body-height nil t) 2))))
+           (touch-screen-pinch (list 'touchscreen-pinch pos ratio 0 0 .01))
+           (redisplay t)
+           (cl-incf step)))))
+    (phone-check 'pinch_returned_to_initial_scale (not text-scale-mode))
+    (phone-check 'pinch_preserved_buffer (= tick (buffer-chars-modified-tick)))
+    (when mobile (phone-check 'pinch_rebuilt_only_on_steps (= count 6)))
+    (push (cons 'pinch_remaps count) phone-counters)))
+
 (defun phone-run-study ()
   (condition-case err
       (let ((mobile (string= phone-profile "mobile"))
@@ -84,11 +107,14 @@
                              (and (= 2 (length new)) (string-prefix-p "New" (cadr new)))))))
           (phone-scroll-study-reset)
           (redisplay t)
+          (phone-bench-pinch mobile)
+          (phone-scroll-study-reset)
+          (redisplay t)
           (phone-write "~/results.tmp"
                        (json-encode `((profile . ,phone-profile) (runtime . ,emacs-version)
                                       (fixture_bytes . ,(string-bytes text))
                                       (fixture_sha256 . ,(secure-hash 'sha256 text))
-                                      (checks . ,phone-assertions) (samples . ,phone-samples))))
+                                      (checks . ,phone-assertions) (counters . ,phone-counters) (samples . ,phone-samples))))
           (rename-file "~/results.tmp" "~/results.json" t)))
     (error (phone-diagnostic err))))
 (run-with-timer .35 nil #'phone-run-study)

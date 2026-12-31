@@ -43,6 +43,7 @@ request it explicitly.
 | Normal state | Action |
 | --- | --- |
 | `SPC m g g`, `SPC s s` | Search headings or lines using Consult |
+| `SPC b i`, `SPC b d` | Ibuffer list of all buffers, close current buffer |
 | `SPC b b`, `SPC f r`, `SPC .` | Buffers, recent files, find file |
 | `SPC SPC`, `SPC p f`, `SPC p p` | Projectile file picker, same picker, switch projects |
 | `SPC n n`, `SPC n a` | Capture to inbox, agenda |
@@ -60,10 +61,18 @@ request it explicitly.
 | `SPC f s`, `SPC f S` | Save, save as |
 | `SPC g S` | Sync Life under ~/life, local checkpoint under ~/notes |
 
+Keep the Doom maps authoritative. The phone uses Doom's actual commands
+for keyboard input, including normal command remapping. In Ibuffer, the
+compact table is a presentation change. Marks, filters and commands remain
+Ibuffer's own. A second `z n` inside a focused subtree drills down to a child.
+
 The ellipsis menu follows the selected buffer. Pinching or using its zoom
 controls changes that buffer's scale. The percentage combines local and
 default scale. Tap the percentage between the zoom buttons to reset both.
-The column guide in this menu is local. The fill column defaults to 80.
+During a pinch the native gesture handler still computes scale and pan.
+`phone-zoom.el` skips repeated changes within a single zoom step. It
+uses a bounded visual-line movement to keep the text under the fingers,
+with one correction for varying line heights. The column guide in this menu is local. The fill column defaults to 80.
 A guide beyond the visible width appears when you zoom out.
 Soft wrapping, the guide and Auto Fill are independent.
 Org uses symmetric page margins. Deeper levels take space from the left,
@@ -74,6 +83,18 @@ Edits go to the original note and retain the real number of stars.
 The Android profile registers Life and the sample notes directory as
 Projectile projects and uses its native Lisp indexer. Shell-dependent
 commands such as building a project still require the relevant tools.
+
+### Multilingual fallback
+
+JetBrains Mono NL and Inter stay primary. The APK includes the full
+[Noto Sans CJK JP](https://github.com/notofonts/noto-cjk) TrueType font
+expected by Doom's `+android-fonts.el`, plus Noto Sans Devanagari and
+Myanmar. Shared Han characters use Japanese regional shapes, including
+when the surrounding text is Chinese. There is no per-sentence language
+detector. `phone-fonts.el` also registers available Android Noto faces for
+Indic, Southeast Asian and other scripts. Coverage outside the bundled
+fonts depends on the device. These fontsets leave symbols, emoji, and
+Latin text alone. The font licenses ship in the app's `~/licenses`.
 
 ### Samsung cursor control
 
@@ -89,6 +110,9 @@ That prevents Samsung from moving the caret. The build tool
 `tools/CommandMode.java` replaces only that null return with a call to
 `CommandInput.create`. This uses a blank virtual selection for Samsung
 Keyboard and falls back to the original null result for other keyboards.
+In command mode, Samsung can send the full composing sequence with each
+keystroke. Only forward the new suffix, including on the final commit.
+Replaying an earlier b can turn `SPC b i` into `SPC b b` and a search.
 Emacs retains its native input connections for text editing and prompts.
 Recheck the instruction layout and device tests before changing runtimes.
 
@@ -232,7 +256,12 @@ the same key. Never install the debug variant on a personal device.
 
 ```sh
 app="$HOME/.doom.d/android/phone/app"
-mkdir -p work/deps work/host-deps builds
+mkdir -p work/deps work/host-deps work/fallback builds
+while read -r digest name url; do
+  dest="work/fallback/$name"
+  [ -f "$dest" ] || curl -fsSL "$url" -o "$dest" || exit 1
+  printf '%s  %s\n' "$digest" "$dest" | shasum -a 256 -c - || exit 1
+done < "$app/tools/fallback.txt"
 for list in "$app/deps.txt" "$app/tools/host-deps.txt"; do
   dir=$(basename "$list" .txt)
   while read -r digest path; do
@@ -269,7 +298,19 @@ renderer distribution includes swipes and gives no direct measure of IME or
 input-to-display latency. Reproduce a slow case with both profiles and inspect
 a trace before deciding whether the fault is in Lisp, Android or native code.
 
-After timing, the runner starts a separate debug session. The `ui` object in
+The 60-sample pinch replay records `pinch_sample_ms` and
+`counters.pinch_remaps`. The mobile profile must apply exactly six scale
+changes and return to the initial zoom without editing any text.
+
+After timing, the runner starts a separate debug session. The audit compares
+leader bindings in Org, text and Emacs Lisp with the actual loaded Doom
+leader map before command remapping. It exercises nested Org focus, Ibuffer,
+killing the child, and script coverage in both fonts. On Samsung, also
+test the soft keys in a new empty buffer. Use `SPC b i`, `q` and `SPC b d`,
+then check that the buffer no longer exists. Hardware key events alone
+cannot exercise the phone keyboard's composition path.
+
+The `ui` object in
 `runs.json` records which modes initialized, exemptions, light/dark face
 violations, and the start position, speed in px/s, end position and horizontal
 offset for a coast and a tap to brake. These checks exercise a sample of major

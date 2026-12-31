@@ -218,6 +218,13 @@ with tempfile.TemporaryDirectory() as td:
         ]:
             asset(args.fonts / name, "fonts/" + name)
 
+        for entry in (src / "tools/fallback.txt").read_text().splitlines():
+            digest, name, _url = entry.split()
+            local = args.deps.parent / "fallback" / name
+            if not local.is_file() or hashlib.sha256(local.read_bytes()).hexdigest() != digest:
+                raise SystemExit(f"Missing or unverified fallback asset {name}. See README.md.")
+            asset(local, ("fonts/" if name.endswith(".ttf") else "licenses/") + name)
+
         for path in src.glob("*.el"):
             if path.name != "bench.el" or args.debug:
                 asset(path, "phone/" + path.name)

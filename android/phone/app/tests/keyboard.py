@@ -205,3 +205,28 @@ for original_y, focused_y in [(282, 282), (475, 330)]:
     if abs(star_x(baseline, original_y) - star_x(focused, focused_y)) > 2:
         raise AssertionError("z n failed to rebase the heading hierarchy")
 print("z n moved the subtree to level-one spacing and retained child indentation")
+
+# Drill down a second time, visit the real Ibuffer, then close the child.
+# A Consult minibuffer or a warning covering the mode line is a failure.
+def current_buffer():
+    import xml.etree.ElementTree as ET
+    xml = adb("exec-out", "uiautomator", "dump", "/dev/tty").split(b"</hierarchy>")[0]
+    root = ET.fromstring(xml + b"</hierarchy>")
+    return next((n.get("text", "") for n in root.iter("node")
+                 if n.get("content-desc") == "Switch buffer"), "")
+
+
+nested = snapshot("nested", "input keyevent J Z N")
+child = current_buffer()
+if "Cotton rag" not in child or abs(star_x(nested, 282) - star_x(baseline, 282)) > 2:
+    raise AssertionError("Nested z n did not expose Cotton rag as the root")
+snapshot("ibuffer", "input keyevent SPACE B I; sleep 1.5")
+if current_buffer() != "*Ibuffer*":
+    raise AssertionError("SPC b i must open Ibuffer")
+snapshot("return-child", "input keyevent Q")
+if current_buffer() != child:
+    raise AssertionError("Ibuffer q must restore the focused buffer")
+snapshot("close-child", "input keyevent SPACE B D")
+if current_buffer() != "info.org":
+    raise AssertionError("SPC b d must close the focused child and return to its base")
+print("Nested focus, Ibuffer, q and closing the current buffer passed")

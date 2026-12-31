@@ -76,7 +76,24 @@ public final class CommandInput extends BaseInputConnection {
     else return false;
     return true;
   }
-  @Override public boolean setComposingText(CharSequence s,int pos){return commitText(s,pos);}
-  @Override public boolean commitText(CharSequence s,int pos){return !closed&&super.commitText(s,pos);}
-  @Override public void closeConnection(){closed=true;super.closeConnection();}
+  // Samsung sends cumulative composing updates ("b", "bi", commit "bi").
+  // Doom needs each command key immediately and exactly once. Never replay
+  // a prefix or synthesize backspaces for a command already executed.
+  private String composing="";
+  private boolean forward(CharSequence text,int pos,boolean finished){
+    if(closed)return false;
+    String next=text.toString();
+    int common=0;
+    while(common<next.length()&&common<composing.length()
+          &&next.charAt(common)==composing.charAt(common))common++;
+    composing=finished?"":next;
+    return common==next.length()||super.commitText(next.substring(common),pos);
+  }
+  @Override public boolean setComposingText(CharSequence s,int pos){return forward(s,pos,false);}
+  @Override public boolean commitText(CharSequence s,int pos){return forward(s,pos,true);}
+  @Override public boolean finishComposingText(){
+    composing="";
+    return super.finishComposingText();
+  }
+  @Override public void closeConnection(){closed=true;composing="";super.closeConnection();}
 }

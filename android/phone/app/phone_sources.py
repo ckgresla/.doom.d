@@ -55,7 +55,17 @@ def profile(packages):
 
 def bundle(apk, doom, packages):
     def add(file, name):
-        apk.write(file, "assets/profile/" + str(name))
+        target = "assets/profile/" + str(name)
+        if file.name == "better-jumper.el":
+            # This package is loaded from source on Android. Emacs 31 emits
+            # an obsolete macro warning in the echo area on the first jump.
+            source = file.read_text().replace(
+                "(defadvice evil-set-jump (before better-jumper activate)",
+                "(define-advice evil-set-jump (:before (&rest _) better-jumper)",
+            )
+            apk.writestr(target, source)
+        else:
+            apk.write(file, target)
 
     for source in [ROOT / "lisp", ROOT / "modules", packages]:
         for file in sorted(source.rglob("*.el")):

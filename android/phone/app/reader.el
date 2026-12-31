@@ -137,3 +137,13 @@
   "j" #'dired-next-line       [down] #'dired-next-line
   "k" #'dired-previous-line   [up] #'dired-previous-line
   (kbd "RET") #'dired-find-file [return] #'dired-find-file)
+
+;; Let Doom own SPC b i, filtering, sorting, marks, and all Ibuffer keys.
+;; The desktop format wraps each entry across several lines on a phone.
+(defun phone-ibuffer-layout ()
+  (setq-local ibuffer-formats
+              '((mark modified read-only " " (name 10 -1 :left :elide) " " (mode 6 12 :left :elide))
+                (mark modified read-only " " name " " filename-and-process))
+              truncate-lines t left-margin-width 1 right-margin-width 1
+              touch-screen-display-keyboard nil))
+(add-hook 'ibuffer-mode-hook #'phone-ibuffer-layout 95)

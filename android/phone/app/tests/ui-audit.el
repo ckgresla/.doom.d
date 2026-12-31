@@ -40,8 +40,82 @@
                  (json-encode (vconcat phone-audit-start
                                       (list (window-start) (window-hscroll)))))
     (setq phone-audit-start nil)))
+(defun phone-audit-leader ()
+  "Compare raw mobile lookup with Doom before normal command remapping."
+  (let ((count 0) missing)
+    (dolist (entry (accessible-keymaps doom-leader-map))
+      (map-keymap
+       (lambda (key _)
+         (when (or (integerp key) (and (symbolp key) (not (memq key '(t remap)))))
+           (let* ((suffix (vconcat (car entry) (vector key)))
+                  (binding (lookup-key doom-leader-map suffix))
+                  (sequence (vconcat (kbd doom-leader-key) suffix)))
+             (when (and (commandp binding) (not (keymapp binding)))
+               (cl-incf count)
+               (unless (equal binding (key-binding sequence nil t))
+                 (push (key-description sequence) missing))))))
+       (cdr entry)))
+    (list count missing)))
+
+(defun phone-audit-keys-and-fonts ()
+  "Exercise real Doom commands on disposable buffers in the current frame."
+  (let (coverage)
+    (save-window-excursion
+      (with-current-buffer (generate-new-buffer "Android keyboard check")
+        (let ((base (current-buffer)) (org-last-indirect-buffer nil))
+          (unwind-protect
+              (progn
+                (switch-to-buffer base)
+                (dolist (mode '(text-mode emacs-lisp-mode org-mode))
+                  (funcall mode)
+                  (evil-normal-state)
+                  (pcase-let ((`(,n ,missing) (phone-audit-leader)))
+                    (when (or (< n 100) missing)
+                      (error "%s leader mismatch: %s of %d" mode missing n))
+                    (push (cons mode n) coverage)))
+                (insert "* Outside\n** Parent\n*** Child\nBody\n** Other\n")
+                (set-buffer-modified-p nil)
+                (goto-char 1)
+                (dolist (name '("Parent" "Child"))
+                  (search-forward name)
+                  (cl-assert (eq (key-binding (kbd "z n")) 'org-tree-to-indirect-buffer))
+                  (call-interactively (key-binding (kbd "z n")))
+                  (cl-assert (and (eq (buffer-base-buffer) base) (buffer-narrowed-p)))
+                  (cl-assert (string-match-p name (buffer-string))))
+                (let ((child (current-buffer)))
+                  (cl-assert (eq (key-binding (kbd "SPC b i")) 'ibuffer))
+                  (call-interactively (key-binding (kbd "SPC b i")))
+                  (cl-assert (derived-mode-p 'ibuffer-mode))
+                  (cl-assert (ibuffer-jump-to-buffer (buffer-name child)))
+                  (kill-current-buffer)
+                  (switch-to-buffer child)
+                  (cl-assert (eq (key-binding (kbd "SPC b d")) 'kill-current-buffer))
+                  (call-interactively (key-binding (kbd "SPC b d")))
+                  (cl-assert (not (buffer-live-p child))))
+                (switch-to-buffer base)
+                (cl-assert (not (buffer-modified-p)))
+                (erase-buffer)
+                (insert "ABC 简体 繁體 日本語 かな カナ 한글\n"
+                        "हिन्दी क्षि বাংলা தமிழ் ગુજરાતી മലയാളം\n"
+                        "తెలుగు ಕನ್ನಡ සිංහල မြန်မာ ภาษาไทย\n"
+                        "العربية עברית ქართული Հայերեն አማርኛ\n")
+                (goto-char (point-min))
+                (font-lock-ensure)
+                (dolist (key '("SPC t n" "SPC t x"))
+                  (call-interactively (key-binding (kbd key)))
+                  (redisplay t)
+                  (let ((family (if (equal key "SPC t n") "Inter" "JetBrains Mono NL")))
+                    (cl-assert (equal family (symbol-name (font-get (font-at 1) :family)))))
+                  (dolist (ch (string-to-list "简體漢かカ한हबবதગമతಕසမภعעქՀአ"))
+                    (unless (char-displayable-p ch) (error "%s missing U+%04X" key ch)))))
+            (when (buffer-live-p org-last-indirect-buffer) (kill-buffer org-last-indirect-buffer))
+            (when (buffer-live-p base)
+              (with-current-buffer base (set-buffer-modified-p nil))
+              (kill-buffer base))))))
+    coverage))
+
 (defun phone-run-ui-audit ()
-  (let (modes failures)
+  (let (modes failures leaders)
     (condition-case err
         (progn
           (dolist (mode '(fundamental-mode text-mode org-mode emacs-lisp-mode
@@ -59,6 +133,7 @@
                   (cl-assert touch-screen-precision-scroll)
                   (push (symbol-name mode) modes))
               (error (push (format "%s %S" mode e) failures))))
+          (setq leaders (phone-audit-keys-and-fonts))
           (save-window-excursion
             (dired phone-notes)
             (cl-assert (derived-mode-p 'dired-mode))
@@ -125,7 +200,7 @@
       (phone-write "~/audit.json"
                    (json-encode
                     (list (cons 'modes (vconcat (nreverse modes))) (cons 'errors (vconcat failures))
-                          (cons 'faces (length (face-list)))
+                          (cons 'leaders leaders) (cons 'faces (length (face-list)))
                           (cons 'exempt (vconcat (seq-filter #'phone-content-face-p (face-list))))
                           (cons 'light light) (cons 'dark dark)))))))
 (run-at-time .5 nil (lambda () (condition-case e (phone-run-ui-audit) (error (phone-diagnostic e)))))
