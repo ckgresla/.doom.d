@@ -102,7 +102,9 @@ def trial(profile):
     if not fs:
         raise RuntimeError("No Android frame data")
     r["samples"]["app_frame_ms"] = fs
-    r["samples"]["app_frame_p95_ms"] = [statistics.quantiles(fs, n=100, method="inclusive")[94]]
+    r["samples"]["app_frame_p95_ms"] = [
+        statistics.quantiles(fs, n=100, method="inclusive")[94]
+    ]
     return r
 
 

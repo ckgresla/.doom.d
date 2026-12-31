@@ -37,6 +37,24 @@ def snapshot(label, dark, key):
     data = adb("exec-out", "screencap", "-p")
     (args.out / f"{label}.png").write_bytes(data)
     im = Image.open(io.BytesIO(data)).convert("L")
+    # These rectangles include the once-gray fringes, between Org lines.
+    for strip in [(38, 385, 52, 400), (1044, 385, 1078, 400)]:
+        if (
+            ImageStat.Stat(im.crop(strip)).extrema[0][1]
+            - ImageStat.Stat(im.crop(strip)).extrema[0][0]
+            > 4
+        ):
+            raise AssertionError(f"Fringe differs from page {label} {strip}")
+    centers = []
+    for left, right in ((0, 160), (920, 1080)):
+        area = im.crop((left, 135, right, 250))
+        mask = area.point(lambda px: 255 if (px > 195 if dark else px < 36) else 0)
+        bounds = mask.getbbox()
+        if not bounds:
+            raise AssertionError(f"Missing high contrast menu control {label}")
+        centers.append((bounds[1] + bounds[3]) / 2)
+    if abs(centers[0] - centers[1]) > 1:
+        raise AssertionError(f"Menu icon centers differ {centers}")
     crops = []
     for rect in [(54, 255, 874, 395), (140, 2215, 720, 2327)]:
         region = im.crop(rect)
@@ -75,6 +93,18 @@ try:
         for a, b in zip(mono, inter):
             if ImageStat.Stat(ImageChops.difference(a, b)).mean[0] < 4:
                 raise AssertionError("Font switch did not change rendered text")
+    shell("input", "swipe", "1020", "929", "100", "929", "480")
+    time.sleep(0.65)
+    focused()
+    after = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("L")
+    if (
+        ImageStat.Stat(
+            ImageChops.difference(after.crop((54, 255, 874, 395)), inter[0])
+        ).mean[0]
+        > 3
+    ):
+        raise AssertionError("Sideways swipe displaced editor text")
+    print("Menu alignment, contrast, fringe and horizontal swipe checks passed")
     print("Both surfaces changed fonts and followed the theme in both directions")
 finally:
     shell("cmd", "uimode", "night", original)

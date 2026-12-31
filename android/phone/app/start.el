@@ -1,4 +1,4 @@
-;;; start.el --- Org Phone entry -*- lexical-binding: t; -*-
+;;; start.el --- Phonemacs entry -*- lexical-binding: t; -*-
 (defconst phone-root (expand-file-name "~/phone/"))
 (defconst phone-notes (expand-file-name "~/notes/"))
 (defun phone-read (file)
@@ -21,12 +21,22 @@
 (tool-bar-mode -1)
 (when (fboundp 'modifier-bar-mode) (modifier-bar-mode -1))
 (scroll-bar-mode -1)
+(when (equal phone-profile "minimal")
+  (dolist (name '("orderless" "compat" "consult"))
+    (add-to-list 'load-path (expand-file-name name "~/.emacs.d/.local/straight/build-30.2/"))))
+;; Desktop reader autoloads hook every file visit but depend on a Mach-O module.
+(remove-hook 'save-place-after-find-file-hook #'reader--saveplace-find-file)
+(advice-remove 'save-place-to-alist #'reader--saveplace-to-alist)
+(remove-hook 'doom-after-init-hook #'doom-modeline-mode)
+(remove-hook 'doom-after-init-hook #'doom-load-packages-incrementally-h)
+(setq doom-theme nil doom-variable-pitch-font (font-spec :family "Inter" :size 37))
 (require 'org)
-(add-to-list 'load-path (expand-file-name "packages" phone-root))
+(when phone-debug (phone-trace (format "Org %s" (symbol-file 'org-mode))))
 (defun phone-load (name) (load (expand-file-name name phone-root) nil t))
 (defun phone-diagnostic (err)
   (when phone-test-p (phone-write "~/failure" (format "%S" err)))
-  (message "Org Phone: %s" (error-message-string err)))
+  (phone-trace (format "%S" err))
+  (message "Phonemacs: %s" (error-message-string err)))
 (defun phone-open ()
   (condition-case err
       (progn

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTCollection
 
-from phone_sources import extracts
+from phone_sources import bundle
 
 src = Path(__file__).resolve().parent
 doom = src.parents[2]
@@ -18,6 +19,9 @@ p = argparse.ArgumentParser()
 p.add_argument("--runtime", type=Path, required=True)
 p.add_argument("--out", type=Path, required=True)
 p.add_argument("--debug", action="store_true")
+p.add_argument(
+    "--icon", type=Path, help="Custom Mac .icns override (defaults to the Finder icon)"
+)
 p.add_argument(
     "--packages", type=Path, default=Path.home() / ".emacs.d/.local/straight/build-30.2"
 )
@@ -80,11 +84,20 @@ if not key.exists():
         "-validity",
         "3650",
         "-dname",
-        "CN=Org Phone Local",
+        "CN=Phonemacs Local",
     )
     key.chmod(0o600)
 with tempfile.TemporaryDirectory() as td:
     t = Path(td)
+    icon = args.icon
+    if icon is None:
+        resource = Path("/Applications/Emacs.app/Icon\r/..namedfork/rsrc").read_bytes()
+        start = resource.index(b"icns")
+        size = struct.unpack_from(">I", resource, start + 4)[0]
+        icon = t / "Emacs.icns"
+        icon.write_bytes(resource[start : start + size])
+    run("sips", "-s", "format", "png", "-Z", "432", icon, "--out", t / "emacs.png")
+    run(bt / "aapt2", "compile", "--dir", src / "tools/res", "-o", t / "icons.zip")
     manifest = (src / "AndroidManifest.xml").read_text()
     if args.debug:
         manifest = manifest.replace('debuggable="false"', 'debuggable="true"')
@@ -100,6 +113,7 @@ with tempfile.TemporaryDirectory() as td:
         t / "AndroidManifest.xml",
         "-o",
         t / "manifest.apk",
+        t / "icons.zip",
     )
     run(
         "javac",
@@ -130,7 +144,20 @@ with tempfile.TemporaryDirectory() as td:
     ):
         with zipfile.ZipFile(t / "manifest.apk") as manifest:
             apk.writestr("AndroidManifest.xml", manifest.read("AndroidManifest.xml"))
+            # Keep the pinned resource IDs used by Emacs's original DEX.
+            apk.writestr(
+                "res/mipmap-v26/emacs_icon.xml",
+                manifest.read("res/mipmap-anydpi-v26/phonemacs.xml"),
+            )
+            apk.write(t / "emacs.png", "res/drawable/emacs.png")
+            apk.write(t / "emacs.png", "res/mipmap/emacs_icon.png")
         for item in base.infolist():
+            if item.filename in {
+                "res/drawable/emacs.png",
+                "res/mipmap/emacs_icon.png",
+                "res/mipmap-v26/emacs_icon.xml",
+            }:
+                continue
             if item.filename == "AndroidManifest.xml" or item.filename.startswith(
                 "META-INF/"
             ):
@@ -148,13 +175,7 @@ with tempfile.TemporaryDirectory() as td:
         def asset(path, name):
             apk.write(path, "assets/profile/" + str(name))
 
-        for name in ["evil", "goto-chg", "compat", "vertico", "orderless", "consult"]:
-            paths = list((args.packages / name).glob("*.el"))
-            if not paths:
-                raise ValueError("Missing " + name)
-            for path in paths:
-                if not path.name.endswith(("-autoloads.el", "-pkg.el")):
-                    asset(path, "phone/packages/" + path.name)
+        bundle(apk, doom, args.packages)
         # sfnt-android matches the exact family name. The variable face
         # identifies as "Inter Variable", so export static "Inter" faces.
         collection = TTCollection(args.fonts / "Inter.ttc", lazy=True)
@@ -175,15 +196,13 @@ with tempfile.TemporaryDirectory() as td:
         ]:
             asset(args.fonts / name, "fonts/" + name)
 
-        for name, data in extracts(doom).items():
-            apk.writestr("assets/profile/phone/" + name, data)
         for path in src.glob("*.el"):
             if path.name != "bench.el" or args.debug:
                 asset(path, "phone/" + path.name)
         asset(src / "info.org", "notes/info.org")
         if args.debug:
             asset(src.parent / "scroll-study.el", "phone/scroll-study.el")
-        apk.writestr("assets/profile/.emacs", '(load "~/phone/start.el" nil t)\n')
+        apk.writestr("assets/profile/.emacs", ";; Phonemacs uses early-init.el.\n")
     run(bt / "zipalign", "-P", "16", "-f", "4", t / "raw.apk", t / "aligned.apk")
     run(
         bt / "apksigner",

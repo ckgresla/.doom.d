@@ -1,0 +1,12 @@
+;;; modules.el --- Ask Doom to expand the user's doom! for Android -*- lexical-binding: t; -*-
+(setq user-emacs-directory (file-name-as-directory (expand-file-name "~/.emacs.d")))
+(load (expand-file-name "lisp/doom.el" user-emacs-directory) nil t)
+(doom-require 'doom-lib 'modules)
+(doom-require 'doom-lib 'profiles)
+(doom-require 'doom-lib 'files)
+(defvar doom-disabled-packages nil)
+(provide :system '(android))
+(doom-modules-initialize t)
+(when (modulep! :os macos) (error "macOS module in phone profile"))
+(let ((print-length nil) (print-level nil) (print-quoted t))
+  (dolist (form (doom-profile--generate-load-modules)) (prin1 form) (terpri)))

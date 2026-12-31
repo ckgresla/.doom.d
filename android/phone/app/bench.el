@@ -17,6 +17,19 @@
       (let ((mobile (string= phone-profile "mobile"))
             (gc-cons-threshold (* 32 1024 1024)))
         (when mobile
+          (phone-check 'doom_profile
+                       (and (featurep 'doom) (modulep! :config default +bindings)
+                            (not (modulep! :os macos))
+                            (fboundp 'my/android-evil-sync-conversion)
+                            (fboundp 'my/writing-variable-pitch)))
+          (dolist (item '(("SPC f p" doom/find-file-in-private-config)
+                          ("SPC f P" doom/open-private-config)
+                          ("SPC f s" save-buffer) ("SPC f S" write-file)
+                          ("SPC g S" my/life-sync)
+                          ("SPC s s" +default/search-buffer)))
+            (phone-check (cadr item) (eq (key-binding (kbd (car item))) (cadr item))))
+          (phone-check 'prefix_help (and which-key-mode (< echo-keystrokes .2)))
+          (phone-check 'no_sideways_drag (not touch-screen-enable-hscroll))
           (phone-check 'normal_at_start (evil-normal-state-p))
           (phone-check 'leader_mgg (and (eq (key-binding (kbd "SPC m g g")) 'consult-org-heading)
                                        (commandp 'consult-org-heading)))
@@ -27,7 +40,7 @@
             (let ((event (my/android-keybar-apply-modifiers 13 '(control))))
               (call-interactively (key-binding (vector event))))
             (phone-check 'ctrl_enter (equal (buffer-string) "* Notes\n- Parent\n  - [X] Café 🌊\n  - [ ] "))
-            (phone-check 'undo_enabled (eq evil-undo-system 'undo-redo))))
+            (phone-check 'undo_enabled (commandp (key-binding (kbd "u"))))))
         (phone-scroll-study)
         (let ((text (buffer-substring-no-properties (point-min) (point-max))))
           (phone-measure 'buffer_insert_ms 7

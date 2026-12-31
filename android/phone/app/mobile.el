@@ -1,17 +1,15 @@
-;;; mobile.el --- Standalone mobile subset of the Doom profile -*- lexical-binding: t; -*-
-(setq evil-want-keybinding nil evil-want-C-u-scroll t evil-want-C-i-jump nil
-      evil-want-integration nil evil-undo-system 'undo-redo
-      evil-normal-state-cursor 'box evil-insert-state-cursor '(bar . 4)
-      evil-move-beyond-eol nil evil-echo-state nil
+;;; mobile.el --- Android display and input overrides for Doom -*- lexical-binding: t; -*-
+;; Doom owns the command maps, Org workflow and Evil behavior. Limit phone
+;; overrides to input, presentation and the isolated notes directory.
+(setq undo-fu-session-compression nil
       org-startup-indented t org-startup-folded 'showall org-hide-leading-stars t
-      org-indent-indentation-per-level 2 org-tags-column 0 org-log-done nil
-      org-todo-keywords '((sequence "TODO(t)" "PROJ(p)" "STRT(s)" "WAIT(w)" "HOLD(h)" "|" "DONE(d)" "KILL(k)"))
+      org-indent-indentation-per-level 2 org-tags-column 0
       org-directory phone-notes org-default-notes-file (expand-file-name "inbox.org" phone-notes)
       org-agenda-files (list phone-notes)
       org-capture-templates '(("n" "Note" entry (file org-default-notes-file) "* %?\n"))
       redisplay-skip-fontification-on-input nil
       scroll-margin 0 scroll-conservatively 101
-      vertico-count 6 vertico-cycle t vertico-resize nil
+      vertico-cycle t
       completion-styles '(orderless basic) completion-category-defaults nil
       completion-category-overrides '((file (styles partial-completion basic)))
       enable-recursive-minibuffers t
@@ -25,16 +23,30 @@
 (require 'savehist)
 (require 'tool-bar)
 (require 'org-capture)
-(phone-load "doom-org.el")
-(phone-load "input.el")
+
+
+(setq vertico-count 12 vertico-resize t)
+(when (fboundp 'window-divider-mode) (window-divider-mode -1))
+(with-eval-after-load 'corfu (remove-hook 'completion-at-point-functions #'ispell-completion-at-point))
 (setq vertico-sort-function #'vertico-sort-history-length-alpha)
 (vertico-mode 1)
 (savehist-mode 1)
 (recentf-mode 1)
-(evil-mode 1)
+(unless evil-mode (evil-mode 1))
+;; Doom may bind its override map before Evil is activated on Android.
+(doom-init-leader-keys-h)
+(require 'hl-line)
+(require 'bookmark)
+(setq bookmark-save-flag 1)
+(bookmark-maybe-load-default-file)
+(setq doom-variable-pitch-font (font-spec :family "Inter" :size 37))
+(remove-hook 'toolkit-theme-set-functions #'my/apply-theme)
+(defface phone-column '((t :family "JetBrains Mono NL")) "Grid for Org structure.")
+
 (defvar phone-inter nil)
 (defvar phone-hide nil)
 (defvar phone-dark nil)
+(phone-load "gutter.el")
 (defun phone-style ()
   (let ((fg (if phone-dark "#f4f4f5" "#1e1e23"))
         (bg (if phone-dark "#18181b" "#ffffff"))
@@ -44,8 +56,54 @@
     (set-face-attribute 'default nil :family (if phone-inter "Inter" "JetBrains Mono NL")
                         :height 136 :background bg :foreground fg)
     (set-background-color bg)
+    (set-face-attribute 'phone-added nil :foreground (if phone-dark "#95d7a7" "#4f8a67") :background bg)
+    (set-face-attribute 'phone-changed nil :foreground blue :background bg)
+    (set-face-attribute 'phone-deleted nil :foreground (if phone-dark "#f28fad" "#c85f65") :background bg)
+    (dolist (f '(window-divider window-divider-first-pixel window-divider-last-pixel
+                 vertical-border minibuffer-prompt))
+      (when (facep f) (set-face-attribute f nil :foreground bg :background bg :box nil)))
+    (dolist (f '(warning font-lock-warning-face org-checkbox-statistics-todo org-headline-todo))
+      (when (facep f) (set-face-attribute f nil :foreground (if phone-dark "#f28fad" "#b44b59")
+                                        :background 'unspecified :box nil)))
+    (dolist (f '(success org-checkbox-statistics-done))
+      (when (facep f) (set-face-attribute f nil :foreground (if phone-dark "#95d7a7" "#407956")
+                                        :background 'unspecified)))
+    (dolist (f '(font-lock-comment-face font-lock-doc-face completions-annotations
+                 marginalia-documentation marginalia-file-priv-dir marginalia-date))
+      (when (facep f) (set-face-attribute f nil :foreground gray :background 'unspecified)))
+    (dolist (f '(font-lock-builtin-face font-lock-function-name-face font-lock-string-face
+                 font-lock-variable-name-face font-lock-type-face font-lock-constant-face
+                 link org-link which-key-highlighted-command-face which-key-local-map-description-face))
+      (when (facep f) (set-face-attribute f nil :foreground blue :background 'unspecified)))
+    (set-face-attribute 'fringe nil :foreground gray :background bg)
+    (dolist (face '(org-hide org-indent org-checkbox org-table org-code org-verbatim fixed-pitch))
+      (when (facep face) (set-face-attribute face nil :family "JetBrains Mono NL")))
+    (dolist (face '(which-key-key-face which-key-special-key-face which-key-group-description-face
+                    orderless-match-face-2 orderless-match-face-3 consult-line-number))
+      (when (facep face) (set-face-attribute face nil :foreground violet :background 'unspecified)))
+    (dolist (face '(highlight hl-line consult-preview-line vertico-current))
+      (when (facep face)
+        (set-face-attribute face nil :foreground fg :background (if phone-dark "#353448" "#efedf9") :extend t)))
+    (dolist (face '(match consult-preview-match consult-highlight-match lazy-highlight isearch))
+      (when (facep face)
+        (set-face-attribute face nil :foreground (if phone-dark "#ffffff" "#162c42")
+                            :background (if phone-dark "#405a76" "#cee6fa") :weight 'bold :box nil)))
+    (dolist (face '(error isearch-fail show-paren-mismatch))
+      (when (facep face)
+        (set-face-attribute face nil :foreground (if phone-dark "#f28fad" "#aa4248")
+                            :background bg :inverse-video nil)))
+    (dolist (face '(org-tag org-date org-special-keyword org-checkbox org-ellipsis
+                    minibuffer-prompt shadow which-key-command-description-face))
+      (when (facep face) (set-face-attribute face nil :background 'unspecified :box nil)))
     (set-foreground-color fg)
     (set-cursor-color violet)
+    (setq evil-normal-state-cursor (list violet 'box)
+          evil-insert-state-cursor (list violet '(bar . 4)))
+    (set-face-attribute 'hl-line nil :background bg :foreground 'unspecified)
+    (dolist (f '(which-key-separator-face which-key-note-face which-key-docstring-face))
+      (when (facep f) (set-face-attribute f nil :foreground gray)))
+    (set-face-attribute 'which-key-command-description-face nil :foreground fg)
+    (set-face-attribute 'which-key-group-description-face nil :foreground blue)
     (dolist (face '(org-level-1 org-level-2 org-level-3 org-level-4 org-level-5 org-level-6 org-level-7 org-level-8))
       (set-face-attribute face nil :inherit 'default :height 1.0 :foreground fg :weight 'bold))
     (dolist (face '(org-tag org-special-keyword org-checkbox shadow org-ellipsis))
@@ -57,21 +115,32 @@
     (dolist (f '(minibuffer-prompt orderless-match-face-0 font-lock-keyword-face))
       (set-face-attribute f nil :foreground violet :weight 'bold))
     (set-face-attribute 'orderless-match-face-1 nil :foreground blue :weight 'bold)
-    (set-face-attribute 'vertico-current nil :background (if phone-dark "#353448" "#efedf9") :foreground fg)
     (set-face-attribute 'region nil :background (if phone-dark "#484850" "#dedee6"))
     (set-face-attribute 'mode-line nil :foreground fg :background bg :box nil)
     (set-face-attribute 'mode-line-inactive nil :foreground gray :background bg :box nil)))
 (defun phone-toggle-font () (interactive) (setq phone-inter (not phone-inter)) (phone-style))
 (defun phone-mono () (interactive) (setq phone-inter nil) (phone-style))
 (defun phone-inter () (interactive) (setq phone-inter t) (phone-style))
-(defun phone-toggle-line () (interactive) (setq-local phone-hide (not phone-hide)))
+(defun phone-toggle-line () (interactive) (hide-mode-line-mode 'toggle))
 (defun phone-capture () (interactive) (org-capture nil "n"))
+(defun phone-checkpoint-or-life (original &rest args)
+  (if (and buffer-file-name (equal (file-name-directory buffer-file-name) phone-notes))
+      (phone-sync)
+    (apply original args)))
+(advice-add 'my/life-sync :around #'phone-checkpoint-or-life)
 (defun phone-setup ()
   (setq-local fill-column 80 touch-screen-precision-scroll t
               left-margin-width 2 right-margin-width 1 line-spacing 0)
+  ;; Keep Org indentation and structural markers on the same grid.
+  (font-lock-add-keywords nil
+    '(("^\\(?:\\*+ \\|[ \\t]*[-+] \\|[ \\t]+\\)" 0 'phone-column prepend)) 'append)
+  (when (bound-and-true-p hl-line-mode) (hl-line-mode -1))
   (visual-line-mode 1)
   (auto-fill-mode -1)
+  (remove-hook 'completion-at-point-functions #'ispell-completion-at-point t)
+  (remove-hook 'completion-at-point-functions #'text-mode-ispell-word-completion t)
   (org-indent-mode 1)
+  (when (fboundp 'corfu-mode) (corfu-mode -1))
   (evil-local-mode 1)
   (evil-normal-state)
   (my/android-evil-sync-conversion))
@@ -80,18 +149,20 @@
 (define-key org-mode-map [C-S-return] #'+org/insert-item-above)
 (define-key org-mode-map [C-M-return] #'org-insert-subheading)
 (define-key org-mode-map (kbd "C-c C-i") #'org-toggle-inline-images)
-(defvar phone-leader (make-sparse-keymap))
-(define-key evil-normal-state-map (kbd "SPC") phone-leader)
-(dolist (pair '(("m g g" . consult-org-heading) ("m t" . org-todo) ("m x" . org-toggle-checkbox)
-                ("t m" . phone-toggle-line) ("t a" . auto-fill-mode) ("t w" . visual-line-mode)
-                ("t n" . phone-inter) ("t x" . phone-mono)
-                ("f s" . save-buffer) ("b b" . consult-buffer) ("f r" . consult-recent-file)
-                ("n n" . phone-capture) ("n a" . org-agenda) ("n f" . find-file)
-                ("s s" . consult-line) ("." . find-file) ("g S" . phone-sync)))
-  (define-key phone-leader (kbd (car pair)) (cdr pair)))
-(evil-define-key 'normal org-mode-map (kbd "TAB") #'org-cycle [tab] #'org-cycle)
+(setq touch-screen-enable-hscroll nil echo-keystrokes 0.06 which-key-echo-keystrokes .06
+      which-key-idle-delay .35 which-key-idle-secondary-delay .08 which-key-show-prefix 'echo)
+(require 'which-key)
+(which-key-mode -1)
+(which-key-mode 1)
+(setq echo-keystrokes .06)
 (define-key vertico-map (kbd "C-j") #'vertico-next)
 (define-key vertico-map (kbd "C-k") #'vertico-previous)
+(advice-add 'my/writing-monospace :override #'phone-mono)
+(advice-add 'my/writing-variable-pitch :override #'phone-inter)
+(advice-add 'hide-mode-line-mode :after
+            (lambda (&rest _) (setq-local phone-hide (bound-and-true-p hide-mode-line-mode))))
+(setq-default mode-line-format nil)
+(when (bound-and-true-p doom-modeline-mode) (let ((helm-ag-show-status-function nil)) (doom-modeline-mode -1)))
 (setq-default mode-line-format nil)
 (setq phone-dark (equal (phone-read "~/appearance") "dark"))
 (phone-style)
@@ -116,10 +187,13 @@
 (defun phone-vertico-refresh ()
   (when-let* ((win (active-minibuffer-window)))
     (with-selected-window win
+      (setq-local vertico-count
+                  (max 3 (min 15 (- (/ (frame-pixel-height) (+ 12 (frame-char-height))) 3))))
       (when (and (boundp 'vertico--candidates-ov) (overlayp vertico--candidates-ov))
         (vertico--exhibit)))))
 (defun phone-minibuffer-setup ()
-  (setq-local line-spacing 10)
+  (setq-local line-spacing 12 vertico-count 12 vertico-resize t)
+  (set-window-margins (minibuffer-window) 1 1)
   (run-at-time 0.45 nil #'phone-vertico-refresh))
 (add-hook 'minibuffer-setup-hook #'phone-minibuffer-setup)
 (add-hook 'window-size-change-functions

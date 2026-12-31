@@ -1,4 +1,4 @@
-# Org Phone
+# Phonemacs
 
 This directory builds the app. The parent directory contains the original visual
 studies. The installed package is `dev.ckg.orgphone`. It has its own Android
@@ -11,8 +11,15 @@ The first buffer is a disposable `~/notes/info.org` example. Its text is copied
 only when the file is absent. Use the left button for buffers, recent files,
 agenda and capture, and the upper right menu for shortcuts. Tap the file name
 to switch buffers or the heading beside it to jump. The left cursor icon
-toggles insert and normal state. The wand starts the real Emacs minibuffer.
+toggles insert and normal state. The star starts the real Emacs minibuffer.
+The centered file menu lists up to six local bookmarks. Use Set bookmark to
+add one. The upper right menu's Escape sends C-g even during single-key prompts
+and resets the window layout, preserving open buffers. Touch scrolling is
+vertical by default. Customize `touch-screen-enable-hscroll` to opt in.
 Tap an accessory modifier once for one key, twice to lock it, or Esc to reset.
+A locked modifier is underlined. Idle mode information shares space with the
+Emacs echo area. The native minibuffer expands for completion and takes over
+the row while active. Inter uses fixed-width structural markers in Org.
 The down chevron collapses the accessory keys until the keyboard reopens.
 
 | Normal state | Action |
@@ -24,13 +31,26 @@ The down chevron collapses the accessory keys until the keyboard reopens.
 | Ctrl + Enter, Ctrl + Shift + Enter | Insert an Org sibling below or above |
 | `SPC t n`, `SPC t x` | Inter, JetBrains Mono NL for editor and mode line |
 | `SPC t m`, `SPC t a`, `SPC t w` | Mode line, Auto Fill (initially off), visual wrapping |
-| `SPC f s`, `SPC g S` | Save, local Git checkpoint |
+| `SPC f p`, `SPC f P` | Find a private config file or browse the phone config |
+| `SPC f s`, `SPC f S` | Save, save as |
+| `SPC g S` | Local Git checkpoint in ~/notes, Life command elsewhere |
 
 Saved top-level Org files are checkpointed together after one second. No
 network permission, remote, credentials, personal notes or external storage
 access are configured. Encrypted files, nested directories, lock files, and
 backups are excluded. This history is local and cannot protect against device
-loss. The full desktop `+life-sync.el` workflow is separate.
+loss. The full desktop `+life-sync.el` workflow needs
+an actual Git executable, a checkout and credentials. None are provisioned.
+Doom packages that launch external tools, including Magit, may be unavailable.
+No stock Emacs bookmarks or other user data are imported.
+
+After a short idle period, the Android Git worker compares the current note
+to HEAD or, before its first commit, the saved copy. Added lines are green,
+modified lines blue and deletions red. Marks disappear after a checkpoint.
+Only regular top-level .org buffers below 2 MiB use this path. The app
+exchanges a temporary plaintext copy in private app storage, removes it on read
+and sweeps leftovers at startup. The UI draws up to 1,200 markers per buffer.
+This provides change indicators, not hunk staging or remote synchronization.
 
 ## Build on this Mac
 
@@ -41,12 +61,30 @@ resources, classes, native editor and Lisp. The new manifest, launcher and
 Android controls are compiled separately. There is no C fork. Phone.java
 depends on this exact runtime's initialization methods.
 
-The builder reads the installed Doom Org autoload definitions from
-`~/.emacs.d/modules` and the IME and keybar helpers from this checkout.
-It reads Evil, goto-chg, Compat, Orderless, Consult and Vertico source from
-`~/.emacs.d/.local/straight/build-30.2` and Inter.ttc and JetBrains Mono NL fonts from `~/Library/Fonts`.
-Use `--packages` and `--fonts` to change those roots. They are local inputs
-and can change between builds. Treat the APK as a personal local build.
+### Doom and Android
+
+The builder uses the local Emacs on PATH, Doom in `~/.emacs.d`, synced
+autoloads in `.local/etc/@` and straight package sources in
+`.local/straight/build-30.2`. Run your usual Doom sync after changing modules
+or dependencies. The APK contains the selected private Lisp sources, including
+`init.el`, `config.el`, `packages.el` and their companion files. Treat it as
+private. It omits desktop state, custom.el, history, credentials files, native
+Mac libraries and environment exports. Check the source list in
+`phone_sources.py` before adding new dependencies.
+
+`tools/modules.el` uses Doom's own module generator with the Android feature.
+The real Doom early init, default bindings, active modules and user config run
+on the device. `tools/early.el`, `start.el` and `mobile.el` apply phone-specific
+overrides. These include native controls instead of the duplicate toolbar,
+the bundled compiled Org, editor faces, a local capture destination, uncompressed
+undo, and disabling the Mac reader's native save-place hooks. Package/module
+changes require a rebuild. Edits to config files made on the phone survive
+upgrades. When both copies change the phone keeps its edited version.
+There is no automatic two-way sync of config files.
+
+Fonts come from Inter.ttc and JetBrains Mono NL in `~/Library/Fonts`.
+The launcher uses the Finder custom icon of `/Applications/Emacs.app`.
+Pass `--icon /path/to/Emacs.icns` when building without that resource fork.
 
 Run from a private build workspace outside Git. Keep the release key and
 password files in builds/ private and backed up together. Future updates need
@@ -60,8 +98,8 @@ while read -r digest path; do
   [ -f "$dest" ] || curl -fsSL "https://repo.maven.apache.org/maven2/$path" -o "$dest"
   printf '%s  %s\n' "$digest" "$dest" | shasum -a 256 -c - || exit 1
 done < "$app/deps.txt"
-python3 "$app/build.py" --runtime "$RUNTIME" --out builds/OrgPhone.apk
-adb -s "$PHONE_SERIAL" install --user 0 --no-incremental -r builds/OrgPhone.apk
+python3 "$app/build.py" --runtime "$RUNTIME" --out builds/Phonemacs.apk
+adb -s "$PHONE_SERIAL" install --user 0 --no-incremental -r builds/Phonemacs.apk
 adb -s "$PHONE_SERIAL" shell am start --user 0 -n dev.ckg.orgphone/.Launch
 ```
 
@@ -74,8 +112,8 @@ The release APK omits the study files.
 
 ```sh
 sh "$app/tests/git.sh" work/deps
-python3 "$app/build.py" --debug --runtime "$RUNTIME" --out builds/OrgPhone-debug.apk
-python3 "$app/verify.py" --serial "$EMULATOR_SERIAL" --apk builds/OrgPhone-debug.apk --out builds/bench
+python3 "$app/build.py" --debug --runtime "$RUNTIME" --out builds/Phonemacs-debug.apk
+python3 "$app/verify.py" --serial "$EMULATOR_SERIAL" --apk builds/Phonemacs-debug.apk --out builds/bench
 ```
 
 Each run records the APK digest, runtime, device, host conditions, workload

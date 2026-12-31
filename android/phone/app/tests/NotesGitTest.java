@@ -17,6 +17,16 @@ public final class NotesGitTest {
     if (!first.equals(NotesGit.save(notes.toFile()))) throw new AssertionError("empty commit");
     Files.writeString(page, "* Sample\n** Second\n");
     if (first.equals(NotesGit.save(notes.toFile()))) throw new AssertionError("missed update");
+    String[] edits = {"* Sample\n** Second\n", "* Sample\nNew\n** Second\n", "* Edit\n** Second\n", "** Second\n"};
+    String[] expected = {"","/A,1,1","/M,0,1","/D,0,1"};
+    for (int i=0;i<edits.length;i++) {
+      String actual = NotesGit.changes(notes,"info.org",edits[i].getBytes());
+      if (!actual.equals(expected[i])) throw new AssertionError("Gutter mismatch " + actual);
+    }
+    try {
+      NotesGit.changes(notes,"../outside.org",new byte[0]);
+      throw new AssertionError("Outside notes accepted");
+    } catch (java.io.IOException expectedError) {}
     try (Git git = Git.open(notes.toFile())) {
       if (git.getRepository().readDirCache().getEntryCount() != 1
           || git.getRepository().readDirCache().getEntry("info.org") == null)
