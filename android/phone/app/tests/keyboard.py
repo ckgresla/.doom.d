@@ -47,25 +47,58 @@ if (not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu") !
         or not shell("wm density").endswith("420")):
     raise SystemExit("Requires disposable OrgPhone AVD, 1080x2400 at 420 dpi")
 
-# Check the dashboard independently of font antialiasing and system theme.
-# The centered rule must stay vertical throughout its stroke at the top third.
+# Find ink bands instead of relying on theme-specific colors or font metrics.
+def bands(values):
+    result = []
+    for i, value in enumerate(values):
+        if value:
+            if not result or i > result[-1][1] + 1:
+                result.append([i, i])
+            else:
+                result[-1][1] = i
+    return result
+
+
+def dashboard_layout(home):
+    bg = home.getpixel((12, 670))
+    mask = home.point(lambda v: 255 if abs(v - bg) > 55 else 0)
+    title = mask.crop((0, 260, 1080, 980))
+    words = bands(title.getprojection()[1])
+    if len(words) != 2:
+        raise AssertionError("Expected DOOM above EMACS")
+    center = 260 + (words[0][0] + words[1][1]) / 2
+    if not 0.23 <= center / home.height <= 0.31:
+        raise AssertionError("Expected the title near the top quarter")
+    for (top, bottom), letters in zip(words, (4, 5)):
+        glyphs = bands(title.crop((0, top, 1080, bottom + 1)).getprojection()[0])
+        if len(glyphs) != letters or abs((glyphs[0][0] + glyphs[-1][1]) / 2 - 540) > 6:
+            raise AssertionError("Expected centered, spaced letters on each title line")
+        if glyphs[-1][1] - glyphs[0][0] < home.width / 4:
+            raise AssertionError("Dashboard lettering is too small")
+    # The horizontal inset varies with the device's font metrics.
+    buttons = mask.crop((0, 980, home.width, home.height - 140))
+    bounds = buttons.getbbox()
+    if not bounds:
+        raise AssertionError("No dashboard actions")
+    icons = buttons.crop((bounds[0], 0, bounds[0] + 65, buttons.height))
+    rows = bands(icons.getprojection()[1])
+    if len(rows) != 4 or rows[0][0] + 980 < 1320:
+        raise AssertionError("Expected all four buttons in the lower half")
+    return 980 + sum(rows[0]) // 2
+
+
 def check_dashboard():
     before = snapshot("before-dashboard", "true")
     check_ime(False)
     snapshot("commands", "input tap 79 192")
     home = snapshot("dashboard", "input tap 186 354; sleep 1.4")
     check_ime(False)
-    background = home.getpixel((12, 670))
-    columns = [x for x in range(518, 563)
-               if sum(abs(home.getpixel((x, y)) - background) > 50
-                      for y in range(575, 805)) > 60]
-    if not 1 <= len(columns) <= 8 or abs(sum(columns) / len(columns) - 540) > 4:
-        raise AssertionError("Expected a thin vertical divider at the center of the wordmark")
-    after = snapshot("open-main", "input tap 366 893")
+    first_row = dashboard_layout(home)
+    after = snapshot("open-main", f"input tap 366 {first_row}")
     check_ime(False)
     if difference(before, after, (80, 275, 950, 1400)) > 1:
         raise AssertionError("Dashboard did not return to the sample file")
-    print("Dashboard divider, Open info.org and hidden keyboard verified")
+    print("Stacked dashboard title, lower actions, Open info.org and hidden keyboard verified")
 
 
 # Start in the unmodified bundled note with the keyboard closed.

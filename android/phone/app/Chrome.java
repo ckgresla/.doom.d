@@ -37,6 +37,12 @@ final class Chrome {
             (dark?"dark":"light").getBytes("UTF-8")); }
       catch(IOException ex){android.util.Log.w("Phonemacs","Theme storage unavailable");}
     }
+    // Android draws the starting window from the manifest before Java runs.
+    // Keep its day/night choice when switching to the title-free editor.
+    @Override public void onActivityPreCreated(Activity a,Bundle b){
+      a.setTheme(night(a)?android.R.style.Theme_Material_NoActionBar:
+                         android.R.style.Theme_Material_Light_NoActionBar);
+    }
     public void onActivityCreated(Activity a,Bundle b){
       if(a.getClass().getName().equals(EDITOR)) views.put(a,new Chrome(a));
     }
@@ -52,6 +58,7 @@ final class Chrome {
   }
   private final Activity a;
   private final LinearLayout root,top,mode,keys;
+  private final View startup;
   private final TextView file,heading,separator,context,zoom;
   private final Icon left,more,cursor,star;
   private final FileObserver watch;
@@ -93,6 +100,13 @@ final class Chrome {
     root.addView(top,F,dp(46));
     FrameLayout stage=new FrameLayout(a);
     stage.addView(editor,F,F);
+    // Emacs paints its initial backing store before Doom sets the frame face.
+    // Keep it laid out and drawing beneath a solid surface until state arrives.
+    startup=new View(a);
+    startup.setClickable(true);
+    stage.addView(startup,F,F);
+    // Allow startup errors or the minimal benchmark profile to remain visible.
+    root.postDelayed(()->startup.setVisibility(View.GONE),8000);
     zoom=text("",14);zoom.setVisibility(View.GONE);
     zoom.setPadding(dp(14),dp(6),dp(14),dp(6));
     FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(W,W,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
@@ -280,6 +294,7 @@ final class Chrome {
         root.post(()->{
           boolean changed=ready && state.optInt(16)!=next.optInt(16)
               && state.optString(0).equals(next.optString(0));
+          if(!ready)root.postOnAnimation(()->startup.setVisibility(View.GONE));
           state=next;ready=true;update();
           if(changed)showZoom();
         });
@@ -301,7 +316,9 @@ final class Chrome {
     if(dark!=nightMode && active!=null)active.dismiss();
     dark=nightMode;bg=dark?0xff18181b:Color.WHITE;fg=dark?Color.WHITE:Color.BLACK;
     muted=dark?0xffb7bdc5:0xff68717c;key=dark?0xff28282e:0xfff2f2f5;
+    startup.setBackgroundColor(bg);
     root.setBackgroundColor(bg);
+    a.getWindow().setBackgroundDrawable(new ColorDrawable(bg));
     Window w=a.getWindow();w.setStatusBarColor(bg);w.setNavigationBarColor(bg);
     w.getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     update();

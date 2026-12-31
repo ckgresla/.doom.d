@@ -112,12 +112,14 @@
     (set-face-attribute 'mode-line nil :foreground fg :background bg :box nil)
     (set-face-attribute 'mode-line-inactive nil :foreground gray :background bg :box nil)
     (set-cursor-color violet)
-    (setq evil-normal-state-cursor (list violet 'box)
-          evil-insert-state-cursor (list violet '(bar . 4))
-          evil-visual-state-cursor (list violet 'box)
-          evil-replace-state-cursor (list violet 'hbar)
-          evil-motion-state-cursor (list violet 'box)
-          evil-emacs-state-cursor (list violet 'box))))
+    ;; A theme change on the dashboard must preserve its buffer-local
+    ;; hidden cursor while updating the colors in ordinary editing buffers.
+    (setq-default evil-normal-state-cursor (list violet 'box)
+                  evil-insert-state-cursor (list violet '(bar . 4))
+                  evil-visual-state-cursor (list violet 'box)
+                  evil-replace-state-cursor (list violet 'hbar)
+                  evil-motion-state-cursor (list violet 'box)
+                  evil-emacs-state-cursor (list violet 'box))))
 ;; Keep the right wrap boundary independent of the deepest visible heading.
 ;; Desktop writing views reserve extra width for virtual indentation.
 (advice-add 'my/writing--indent-columns :override (lambda (_window) 0))

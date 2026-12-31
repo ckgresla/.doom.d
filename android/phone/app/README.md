@@ -28,7 +28,11 @@ The toolbar order is Esc, Tab, collapse, Alt, Meta, Shift, Ctrl. One-shot
 and locked modifier states stay visible while using Consult.
 **Files → Dashboard** opens Doom's start page, with the main note,
 project search, recent files and bookmarks. The JetBrains Mono NL title
-uses one vertical divider. The rows are Emacs buttons in the Doom dashboard.
+stacks DOOM above EMACS. The four Emacs buttons sit lower on the page
+and move up when the keyboard opens. Android follows system appearance
+from the launch window onward. A solid editor background covers the initial
+Emacs drawing surface until the first editor state arrives, with an eight
+second fallback so startup errors remain visible.
 
 Tap a folded title to reveal its subtree with the keyboard closed. Tap the
 expanded title or body to bring up the keyboard. Tap the star to close the
@@ -289,9 +293,37 @@ and screen dimensions above.
 python3 "$app/tests/appearance.py" --serial "$EMULATOR_SERIAL" --out builds/appearance
 ```
 
+On macOS, check cold starts on the disposable OrgPhone AVD with its dark
+wallpaper and synthetic files. This checks median brightness in every captured
+frame. The light test allows the transition from the launcher. The test also
+checks the final background. Confirm the app opens successfully using the
+keyboard test below.
+
+```sh
+(
+  set -e
+  phone_adb() { adb -s "$EMULATOR_SERIAL" "$@"; }
+  test "$(phone_adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+  test "$(phone_adb emu avd name | head -1 | tr -d '\r')" = OrgPhone
+  original=$(phone_adb shell cmd uimode night | tr -d '\r' | awk '{print $NF}')
+  trap 'phone_adb shell cmd uimode night "$original"' EXIT
+  swiftc "$app/tests/startup.swift" -o builds/check-startup
+  for mode in dark light; do
+    if test "$mode" = dark; then night=yes; else night=no; fi
+    phone_adb shell cmd uimode night "$night"
+    phone_adb shell am force-stop dev.ckg.orgphone
+    phone_adb shell input keyevent HOME
+    sleep 1
+    phone_adb shell 'screenrecord --size 540x1200 --time-limit 7 /data/local/tmp/start.mp4 & pid=$!; sleep .7; am start -n dev.ckg.orgphone/.Launch; wait "$pid"'
+    phone_adb pull /data/local/tmp/start.mp4 "builds/start-$mode.mp4"
+    builds/check-startup "$mode" "builds/start-$mode.mp4"
+  done
+)
+```
+
 For keyboard parity, start from the same fresh sample with the standard
-English Gboard layout on this AVD. The test checks for a single centered
-vertical divider on the dashboard and opens the note by touch without
+English Gboard layout on this AVD. The test checks the two centered
+title lines and four lower dashboard rows, then opens the note by touch without
 raising the keyboard. It then compares the visible buffer
 after repeated accessory Shift then Tab with Android Shift+Tab key events.
 It checks actual keyboard visibility for controls and text, visits Dired
