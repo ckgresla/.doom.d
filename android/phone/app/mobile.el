@@ -2,10 +2,12 @@
 ;; Doom owns the command maps, Org workflow and Evil behavior. Limit phone
 ;; overrides to input, presentation and the isolated notes directory.
 (setq undo-fu-session-compression nil
+      org-fontify-done-headline nil org-fontify-todo-headline nil
       org-startup-indented t org-startup-folded 'showall org-hide-leading-stars t
       org-indent-indentation-per-level 2 org-tags-column 0
-      org-directory phone-notes org-default-notes-file (expand-file-name "inbox.org" phone-notes)
-      org-agenda-files (list phone-notes)
+      org-directory phone-org-root
+      org-default-notes-file (expand-file-name (if phone-life-p "things.org" "inbox.org") phone-org-root)
+      org-agenda-files (if phone-life-p org-agenda-files (list phone-notes))
       org-capture-templates '(("n" "Note" entry (file org-default-notes-file) "* %?\n"))
       redisplay-skip-fontification-on-input nil
       scroll-margin 0 scroll-conservatively 101
@@ -103,6 +105,8 @@
                     font-lock-comment-face font-lock-doc-face marginalia-file-priv-dir marginalia-date
                     which-key-separator-face which-key-note-face which-key-docstring-face))
       (when (facep face) (set-face-attribute face nil :foreground gray :background 'unspecified :weight 'normal)))
+    (dolist (f '(org-headline-todo org-headline-done))
+      (when (facep f) (set-face-attribute f nil :inherit nil :foreground 'unspecified)))
     (set-face-attribute 'org-hide nil :foreground bg)
     (set-face-attribute 'org-date nil :underline nil)
     (set-face-attribute 'mode-line nil :foreground fg :background bg :box nil)
@@ -143,11 +147,7 @@
 (setq-default touch-screen-precision-scroll t)
 (defun phone-toggle-line () (interactive) (hide-mode-line-mode 'toggle))
 (defun phone-capture () (interactive) (org-capture nil "n"))
-(defun phone-checkpoint-or-life (original &rest args)
-  (if (and buffer-file-name (equal (file-name-directory buffer-file-name) phone-notes))
-      (phone-sync)
-    (apply original args)))
-(advice-add 'my/life-sync :around #'phone-checkpoint-or-life)
+(phone-load "life.el")
 (defun phone-setup ()
   (setq-local fill-column 80 touch-screen-precision-scroll t
               left-margin-width 2 right-margin-width 1 line-spacing 0)

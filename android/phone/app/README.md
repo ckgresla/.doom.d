@@ -7,8 +7,9 @@ it or clearing its data removes the private home, including local Git history.
 
 ## Using it
 
-The first buffer is a disposable `~/notes/info.org` example. Its text is copied
-only when the file is absent. Use the left button for buffers, recent files,
+With Life installed the first buffer is `~/life/org/info.org`. An unprovisioned
+installation starts in a disposable `~/notes/info.org` example. The sample
+is copied only when absent. Use the left button for buffers, recent files,
 agenda and capture, and the upper right menu for shortcuts. Tap the file name
 to switch buffers or the heading beside it to jump. The left cursor icon
 toggles insert and normal state. The star starts the real Emacs minibuffer.
@@ -39,7 +40,7 @@ The down chevron collapses the accessory keys until the keyboard reopens.
 | `SPC z +`, `SPC z -`, `SPC z 0` | Change or reset the default text scale |
 | `SPC f p`, `SPC f P` | Find a private config file or browse the phone config |
 | `SPC f s`, `SPC f S` | Save, save as |
-| `SPC g S` | Local Git checkpoint in ~/notes, Life command elsewhere |
+| `SPC g S` | Sync Life under ~/life, local checkpoint under ~/notes |
 
 The ellipsis menu follows the selected buffer. Pinching or using its zoom
 controls changes that buffer's scale. The percentage combines local and
@@ -64,19 +65,61 @@ UI can bypass it. `reader.el` contains Dired and documentation layout.
 `momentum.el` continues vertical motion using device timestamps and native
 Emacs pixel scrolling. The Android hooks leave desktop Doom unchanged.
 
-Saved top-level Org files are checkpointed together after one second. No
-network permission, remote, credentials, personal notes or external storage
-access are configured. Encrypted files, nested directories, lock files, and
-backups are excluded. This history is local and cannot protect against device
-loss. The full desktop `+life-sync.el` workflow needs
-an actual Git executable, a checkout and credentials. None are provisioned.
-Doom packages that launch external tools, including Magit, may be unavailable.
-No stock Emacs bookmarks or other user data are imported.
+## Life
+
+Use **Files → Life** for Dired, **Open info.org** for the main note, and
+**Life sync log** to revisit the current session's log. In a Life buffer
+`SPC g S` and **Sync Life** use Doom's `my/life-sync` and its full-window
+`*Life sync*` buffer. Press `q` or tap the top label to restore the previous
+layout. The worker continues if the log is closed.
+
+The phone loads Life's `org-config.el` through the existing Doom config.
+Life supplies the agenda files, ID search and lifelog keys. Mobile note capture
+targets the tracked `org/things.org`. Only the separate sample directory gets
+automatic local Git checkpoints. Life saves stay local until an explicit sync.
+
+The Android adapter in `life.el` asks to save modified buffers, prevents a
+second simultaneous sync, and temporarily makes Life file buffers read-only.
+It uses JGit and SSH in the app instead of the stock Emacs/Termux shell script.
+The worker requires the configured origin and main branch, refuses a staged
+index or a pending operation, fetches main and commits tracked edits only.
+`my/life-sync-include-new` enables confirmation for adding untracked files.
+It rebases, aborts conflicts and preserves the local checkpoint. A push runs
+only with `my/life-sync-push` enabled and outgoing commits, without force.
+Read the log before retrying a failure. A failed push can leave a local commit.
+Changes in the separate stock Emacs checkout and other devices must be synced
+independently. No personal files or SSH secrets are bundled into the APK.
+
+The release has Internet access. SSH is pinned to the published GitHub ECDSA
+host key and the Life repository in the built-in sync command. The imported
+SSH identity retains its existing GitHub permissions. Its encrypted copy lives
+in Android's no-backup storage, wrapped with an Android Keystore AES-GCM key.
+App code can use the identity. Only install trusted builds and trusted Lisp,
+including Life's own config. Git history and working files are ordinary files
+inside app-private storage. GPG files remain encrypted and require a separate
+working GPG configuration. External desktop tools like Magit may be unavailable.
+
+### One-time setup
+
+Use a private build directory and the same signing key. Build a temporary
+APK with `--setup` to add the shell-only `dev.ckg.orgphone.setup` provider.
+Install it in place. The provider accepts a single identity and a single
+main-branch bundle. It refuses to overwrite either. On the phone, pipe the
+existing unlocked OpenSSH Ed25519 identity directly from the authorized stock
+Emacs account to `content write --uri content://dev.ckg.orgphone.setup/identity`.
+Never print the key or transfer it over the host connection. Write an empty
+stream to `/check` and poll `content read` on `/status` for `remote-<commit>`.
+Use a fresh single-branch clone of origin and `git bundle create life.bundle
+refs/heads/main`. Stream that private bundle to `/bundle/<commit>`. The importer
+verifies the branch, HEAD, tracking ref, clean status and main note before
+moving the checkout into place. Wait for `checkout-<commit>`, then install
+the ordinary signed build without `--setup` and remove temporary private
+bundles. Routine updates only need the ordinary build.
 
 After a short idle period, the Android Git worker compares the current note
 to HEAD or, before its first commit, the saved copy. Added lines are green,
 modified lines blue and deletions red. Marks disappear after a checkpoint.
-Only regular top-level .org buffers below 2 MiB use this path. The app
+Regular top-level .org buffers under ~/notes or ~/life/org below 2 MiB use this path. The app
 exchanges a temporary plaintext copy in private app storage, removes it on read
 and sweeps leftovers at startup. The UI draws up to 1,200 markers per buffer.
 This provides change indicators, not hunk staging or remote synchronization.

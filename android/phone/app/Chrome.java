@@ -101,7 +101,7 @@ final class Chrome {
     top.addView(left,dp(48),F);
     context=text("",15);context.setGravity(Gravity.CENTER);
     context.setEllipsize(TextUtils.TruncateAt.START);
-    context.setOnClickListener(v->send("dired".equals(state.optString(11))?"up":"back"));
+    context.setOnClickListener(v->send("sync".equals(state.optString(11))?"life-quit":"dired".equals(state.optString(11))?"up":"back"));
     top.addView(context,new LinearLayout.LayoutParams(0,F,1));
     top.addView(more,dp(48),F);
     mode.setPadding(dp(6),0,dp(6),0);
@@ -152,6 +152,7 @@ final class Chrome {
     watch=new FileObserver(home.toFile(),FileObserver.MOVED_TO){
       public void onEvent(int event,String name){if("editor-state".equals(name)) read();
         if("git-request".equals(name)) checkpoint();
+        if("life-request".equals(name)) syncLife();
         if("echo-layout".equals(name)) echo();
         if(name!=null && name.matches("diff-[0-9]+")) diff(name);}
     };
@@ -167,12 +168,39 @@ final class Chrome {
         int offset=0;
         while(offset<input.length && input[offset]!=10) offset++;
         String page=new String(input,0,offset,"UTF-8");
-        String edits=NotesGit.changes(home.resolve("notes"),page,
+        String edits=NotesGit.changes(home.resolve(page.startsWith("org/")?"life":"notes"),page,
             Arrays.copyOfRange(input,offset+1,input.length));
         send("diff/"+name.substring(5)+edits);
       }catch(Exception|LinkageError e){
         android.util.Log.w("Phonemacs","Gutter unavailable: "+e.getClass().getSimpleName());
       }finally{try{Files.deleteIfExists(file);}catch(IOException ignored){}}
+    });
+  }
+  private void syncLife(){
+    NotesGit.worker.execute(()->{
+      Path request=home.resolve("life-request");
+      try{
+        String options=new String(Files.readAllBytes(request),"UTF-8");
+        if(!Files.deleteIfExists(request) || !options.matches("[01]{2}"))return;
+        try(LifeSSH ssh=new LifeSSH(a.getNoBackupFilesDir().toPath().resolve("life.key"))){
+          LifeGit.sync(home.resolve("life"),LifeGit.ORIGIN,ssh.transport(),
+              options.charAt(0)=='1',options.charAt(1)=='1',line->send("life/log/"+line));
+        }
+        send("life/ok");
+      }catch(NoSuchFileException missing){
+        if(missing.getFile()==null || !missing.getFile().equals(request.toString()))
+          send("life/error/Missing Life file. Check the checkout.");
+      }catch(LifeGit.Stopped e){
+        send("life/error/"+e.getMessage());
+      }catch(Exception|LinkageError e){
+        // Never copy transport output, credentials or note contents into UI logs.
+        String problem=e.getClass().getSimpleName();
+        for(Throwable t=e;t!=null;t=t.getCause()){
+          if(t instanceof java.net.UnknownHostException)problem="Cannot reach GitHub. Check your network";
+          if(t instanceof com.jcraft.jsch.JSchException)problem="SSH connection or authentication failed";
+        }
+        send("life/error/"+problem+". Check Git status before retrying.");
+      }
     });
   }
   private void checkpoint(){
@@ -259,12 +287,13 @@ final class Chrome {
     file.setTypeface(face,Typeface.BOLD);heading.setTypeface(face);
     file.setTextColor(fg);heading.setTextColor(muted);separator.setTextColor(muted);
     String kind=state.optString(11);
+    boolean sync="sync".equals(kind);
     boolean directory="dired".equals(kind),reader="help".equals(kind)||"info".equals(kind);
     // Consult can preview another buffer while the command still belongs
     // to its original window. Do not offer a stale Up/Back target.
     context.setVisibility(prompt?View.INVISIBLE:View.VISIBLE);
-    context.setTextColor(fg);context.setEnabled(directory||reader);
-    context.setText(directory?"↑  "+state.optString(17):reader?"‹  "+("info".equals(kind)?"Info":"Help"):"");
+    context.setTextColor(fg);context.setEnabled(directory||reader||sync);
+    context.setText(sync?"‹  Life sync":directory?"↑  "+state.optString(17):reader?"‹  "+("info".equals(kind)?"Info":"Help"):"");
     heading.setContentDescription(directory?"Parent directory":"org".equals(kind)?"Find a heading":
         "code".equals(kind)?"Find a symbol":"Search buffer");
     cursor.setContentDescription(state.optString(1)+" mode");
@@ -344,6 +373,8 @@ final class Chrome {
       }
       item(win,list,"Search buffer","SPC s s","search");
       if(state.optInt(12)>0)item(win,list,"Save buffer","SPC f s","save");
+      if("sync".equals(kind))item(win,list,"Return to buffer","q","life-quit");
+      else if(state.optInt(19)>0)item(win,list,"Sync Life","SPC g S","life-sync");
       if(state.optInt(13)>0)item(win,list,"Local Git checkpoint","SPC g S","sync");
       item(win,list,"All commands","M-x","mx");
       section(list,"Display");
@@ -366,6 +397,11 @@ final class Chrome {
         item(win,list,"Set fill column",state.optString(15),"column");
       }
     }else{
+      if(state.optInt(18)>0){
+        item(win,list,"Life","~/life","life-dir");
+        item(win,list,"Open info.org","~/life/org","life-info");
+        item(win,list,"Life sync log","","life-log");
+      }
       item(win,list,"Browse directory","Dired","directory");
       item(win,list,"Home directory","~/","home");
       item(win,list,"Find a file","SPC .","files");item(win,list,"Open buffers","SPC b b","buffers");

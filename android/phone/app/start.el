@@ -1,6 +1,10 @@
 ;;; start.el --- Phonemacs entry -*- lexical-binding: t; -*-
 (defconst phone-root (expand-file-name "~/phone/"))
 (defconst phone-notes (expand-file-name "~/notes/"))
+(defconst phone-life-root (expand-file-name "~/life/"))
+(defconst phone-life-p (and (file-directory-p (expand-file-name ".git" phone-life-root))
+                          (file-regular-p (expand-file-name "org/info.org" phone-life-root))))
+(defconst phone-org-root (if phone-life-p (expand-file-name "org/" phone-life-root) phone-notes))
 (defun phone-read (file)
   (when (file-readable-p file)
     (with-temp-buffer (insert-file-contents file) (string-trim (buffer-string)))))
@@ -41,7 +45,7 @@
   (condition-case err
       (progn
         (unless (string= phone-profile "minimal") (phone-load "mobile.el"))
-        (find-file (expand-file-name "info.org" phone-notes))
+        (find-file (expand-file-name "info.org" phone-org-root))
         (delete-other-windows)
         (redisplay t)
         (message nil)

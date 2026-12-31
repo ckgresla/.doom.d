@@ -17,7 +17,7 @@ final class NotesGit {
   static final ExecutorService worker = Executors.newSingleThreadExecutor();
 
   static String changes(Path notes, String name, byte[] current) throws Exception {
-    if (!name.matches("[^.#/][^/]*\\.org") || name.indexOf('/') >= 0)
+    if (!name.matches("(?:org/)?[^.#/][^/]*\\.org"))
       throw new IOException("Invalid Org path");
     byte[] base = null;
     if (Files.isDirectory(notes.resolve(".git"))) {

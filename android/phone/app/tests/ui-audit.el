@@ -24,6 +24,11 @@
         (push (symbol-name face) failures)))
     (unless (equal (face-attribute 'org-todo :foreground) (phone-color 'danger))
       (push "org-todo" failures))
+    (unless (and (equal (face-attribute 'org-done :foreground) (phone-color 'good))
+                 (not org-fontify-done-headline)
+                 (not org-fontify-todo-headline)
+                 (eq (face-attribute 'org-headline-done :foreground) 'unspecified))
+      (push "org-done heading" failures))
     (vconcat failures)))
 
 (defvar phone-audit-start nil)
@@ -78,6 +83,16 @@
             (helpful-callable 'find-file)
             (cl-assert (and (eq major-mode 'helpful-mode) (one-window-p)))
             (push "helpful-mode" modes))
+          (save-window-excursion
+            (let ((source (current-buffer)) (log (get-buffer-create "*Life sync*")))
+              (my/life-sync-show-log log)
+              (cl-assert (and (derived-mode-p 'my/life-sync-mode) (one-window-p)))
+              (cl-assert (eq (key-binding (kbd "q")) 'my/life-sync-quit))
+              (phone-life-append "Test progress" 'shadow)
+              (cl-assert (= (point) (point-min)))
+              (my/life-sync-quit)
+              (cl-assert (eq source (current-buffer)))
+              (kill-buffer log)))
           (with-current-buffer "info.org"
             (cl-assert (eq (key-binding (kbd "SPC t c")) 'global-display-fill-column-indicator-mode))
             (cl-assert (eq (key-binding (kbd "SPC t n")) 'my/writing-variable-pitch))

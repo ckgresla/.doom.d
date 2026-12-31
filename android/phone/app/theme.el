@@ -35,10 +35,10 @@
           diff-hl-change dired-directory dired-symlink)
     (warn nil warning font-lock-warning-face org-upcoming-deadline org-scheduled-previously
           flymake-warning flycheck-warning compilation-warning)
-    (danger nil error org-todo org-headline-todo org-checkbox-statistics-todo
+    (danger nil error org-todo org-checkbox-statistics-todo
             dired-flagged dired-broken-symlink diff-hl-delete compilation-error
             magit-process-ng evil-ex-info isearch-fail custom-invalid)
-    (good nil success org-done org-headline-done org-scheduled org-scheduled-today
+    (good nil success org-done org-scheduled org-scheduled-today
           org-agenda-done org-checkbox-statistics-done diff-hl-insert magit-process-ok)
     (ink surface tooltip corfu-default tab-line tab-bar custom-button widget-field
          widget-single-line-field diff-header diff-file-header org-table-header org-column-title)

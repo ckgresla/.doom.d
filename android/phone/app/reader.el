@@ -94,13 +94,17 @@
   (when (and (eq major-mode 'dired-mode) dired-hide-details-mode
              (evil-normal-state-p) (dired-between-files))
     (let ((entry (save-excursion
-                   (goto-char (point-min))
-                   ;; Walk physical lines. Dired movement skips our hidden
-                   ;; header and can jump past the only entry in a listing.
-                   (while (and (not (eobp)) (dired-between-files))
-                     (forward-line 1))
+                   ;; Walk physical lines. Dired movement can skip the
+                   ;; only entry when the directory header is hidden.
+                   (if (eobp)
+                       (while (and (not (bobp)) (dired-between-files))
+                         (forward-line -1))
+                     (while (and (not (eobp)) (dired-between-files))
+                       (forward-line 1)))
                    (dired-move-to-filename))))
-      (when entry (goto-char entry)))))
+      (when entry
+        (goto-char entry)
+        (when (bound-and-true-p hl-line-mode) (hl-line-highlight))))))
 (defun phone-directory-setup ()
   (setq-local header-line-format nil mode-line-format nil
               left-margin-width 1 right-margin-width 1
@@ -116,7 +120,7 @@
   (dired-hide-details-mode 1)
   (hl-line-mode 1)
   (add-hook 'dired-after-readin-hook #'phone-directory-rows 95 t)
-  (add-hook 'post-command-hook #'phone-directory-ensure-entry 90 t)
+  (add-hook 'post-command-hook #'phone-directory-ensure-entry -90 t)
   (add-hook 'dired-hide-details-mode-hook #'phone-directory-rows 95 t))
 (add-hook 'dired-mode-hook #'phone-directory-setup 95)
 (add-hook 'wdired-mode-hook #'phone-directory-plain)

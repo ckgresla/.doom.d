@@ -18,6 +18,7 @@ doom = src.parents[2]
 p = argparse.ArgumentParser()
 p.add_argument("--runtime", type=Path, required=True)
 p.add_argument("--out", type=Path, required=True)
+p.add_argument("--setup", action="store_true", help="Temporary USB-only import provider")
 p.add_argument("--debug", action="store_true")
 p.add_argument(
     "--icon", type=Path, help="Custom Mac .icns override (defaults to the Finder icon)"
@@ -99,6 +100,11 @@ with tempfile.TemporaryDirectory() as td:
     run("sips", "-s", "format", "png", "-Z", "432", icon, "--out", t / "emacs.png")
     run(bt / "aapt2", "compile", "--dir", src / "tools/res", "-o", t / "icons.zip")
     manifest = (src / "AndroidManifest.xml").read_text()
+    if args.setup:
+        manifest = manifest.replace("</application>", """
+        <provider android:name=".LifeSetup" android:authorities="dev.ckg.orgphone.setup"
+          android:exported="true" android:permission="android.permission.DUMP"/>
+        </application>""")
     if args.debug:
         manifest = manifest.replace('debuggable="false"', 'debuggable="true"')
     (t / "AndroidManifest.xml").write_text(manifest)
@@ -124,6 +130,7 @@ with tempfile.TemporaryDirectory() as td:
         "-d",
         t,
         *src.glob("*.java"),
+        *([src / "tools/LifeSetup.java"] if args.setup else []),
     )
     run(
         bt / "d8",
@@ -163,7 +170,9 @@ with tempfile.TemporaryDirectory() as td:
             ):
                 continue
             apk.writestr(item, base.read(item), compresslevel=1)
-        apk.write(t / "classes.dex", "classes2.dex")
+        for dex in t.glob("classes*.dex"):
+            index = int(dex.stem[7:] or "1")
+            apk.write(dex, f"classes{index + 1}.dex")
         for lib in jars:
             with zipfile.ZipFile(lib) as z:
                 for name in z.namelist():

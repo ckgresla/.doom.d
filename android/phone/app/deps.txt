@@ -2,3 +2,6 @@ d65226949713c4c61a784f41c51167e7b0316f93764398ebba9e4336b3d954c2 com/googlecode/
 f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23 commons-codec/commons-codec/1.17.1/commons-codec-1.17.1.jar
 8f0135ca45d00c4da8e7ba2e96d44e1ade452bf279d79ca4eb54921e8f27952c org/eclipse/jgit/org.eclipse.jgit/6.10.1.202505221210-r/org.eclipse.jgit-6.10.1.202505221210-r.jar
 d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0 org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar
+df69bf8c042e9335fdd11542eab6f27413105f4b9789c56f0ffaf5c72a2abc38 com/github/mwiede/jsch/2.28.10/jsch-2.28.10.jar
+f8471624d96e15b69f8a26ce054e724725b52acfb8f49752c4b7790dd03ac3d7 org/eclipse/jgit/org.eclipse.jgit.ssh.jsch/6.10.1.202505221210-r/org.eclipse.jgit.ssh.jsch-6.10.1.202505221210-r.jar
+12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar
