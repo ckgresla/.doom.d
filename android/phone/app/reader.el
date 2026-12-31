@@ -88,11 +88,25 @@
   (save-excursion
     (let ((start (or (and (dired-move-to-filename nil) (point)) (line-beginning-position))))
       (cons start (line-beginning-position 2)))))
+(defun phone-directory-ensure-entry ()
+  ;; save-place can restore point on the hidden header or the trailing
+  ;; newline. Leave valid selections, empty listings and WDired alone.
+  (when (and (eq major-mode 'dired-mode) dired-hide-details-mode
+             (evil-normal-state-p) (dired-between-files))
+    (let ((entry (save-excursion
+                   (goto-char (point-min))
+                   ;; Walk physical lines. Dired movement skips our hidden
+                   ;; header and can jump past the only entry in a listing.
+                   (while (and (not (eobp)) (dired-between-files))
+                     (forward-line 1))
+                   (dired-move-to-filename))))
+      (when entry (goto-char entry)))))
 (defun phone-directory-setup ()
   (setq-local header-line-format nil mode-line-format nil
               left-margin-width 1 right-margin-width 1
               line-spacing 0 truncate-lines t
-              hl-line-range-function #'phone-directory-highlight)
+              hl-line-range-function #'phone-directory-highlight
+              dired-movement-style 'bounded-files)
   (when (and (equal default-directory (expand-file-name "~/"))
              (bound-and-true-p auto-revert-mode)) (auto-revert-mode -1))
   (when (bound-and-true-p diredfl-mode) (diredfl-mode -1))
@@ -102,6 +116,7 @@
   (dired-hide-details-mode 1)
   (hl-line-mode 1)
   (add-hook 'dired-after-readin-hook #'phone-directory-rows 95 t)
+  (add-hook 'post-command-hook #'phone-directory-ensure-entry 90 t)
   (add-hook 'dired-hide-details-mode-hook #'phone-directory-rows 95 t))
 (add-hook 'dired-mode-hook #'phone-directory-setup 95)
 (add-hook 'wdired-mode-hook #'phone-directory-plain)
@@ -109,3 +124,12 @@
 (define-key dired-mode-map [mouse-1] #'phone-directory-tap)
 (define-key dired-mode-map [mouse-2] #'phone-directory-tap)
 (define-key dired-mode-map [remap dired-mouse-find-file-other-window] #'phone-directory-tap)
+
+;; Desktop Doom puts these bindings on dirvish-mode-map. Keep normal
+;; Dired, its mouse handlers, and the bindings supplied by evil-collection.
+(evil-define-key 'normal dired-mode-map
+  "h" #'dired-up-directory    [left] #'dired-up-directory
+  "l" #'dired-find-file       [right] #'dired-find-file
+  "j" #'dired-next-line       [down] #'dired-next-line
+  "k" #'dired-previous-line   [up] #'dired-previous-line
+  (kbd "RET") #'dired-find-file [return] #'dired-find-file)

@@ -29,6 +29,9 @@ The down chevron collapses the accessory keys until the keyboard reopens.
 | `SPC b b`, `SPC f r`, `SPC .` | Buffers, recent files, find file |
 | `SPC n n`, `SPC n a` | Capture to inbox, agenda |
 | `SPC m t`, `SPC m x`, Tab | TODO, checkbox, fold |
+| Shift then Tab | Org global visibility, cycling Overview → Contents → Show All → Overview |
+| Dired `h` / `l`, ← / → | Parent directory / open entry |
+| Dired `j` / `k`, ↓ / ↑, Enter | Next / previous entry, open entry |
 | Ctrl + Enter, Ctrl + Shift + Enter | Insert an Org sibling below or above |
 | `SPC t n`, `SPC t x` | Inter, JetBrains Mono NL for editor and mode line |
 | `SPC t m`, `SPC t a`, `SPC t w` | Mode line, Auto Fill (initially off), visual wrapping |
@@ -174,4 +177,13 @@ and screen dimensions above.
 
 ```sh
 python3 "$app/tests/appearance.py" --serial "$EMULATOR_SERIAL" --out builds/appearance
+```
+
+For keyboard parity, start from the same fresh sample with the standard
+English Gboard layout on this AVD. The test compares the visible buffer
+after repeated accessory Shift then Tab with Android Shift+Tab key events.
+It also visits Dired and navigates with Gboard, arrows and Enter.
+
+```sh
+python3 "$app/tests/keyboard.py" --serial "$EMULATOR_SERIAL" --out builds/keyboard
 ```

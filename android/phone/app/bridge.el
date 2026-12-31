@@ -128,6 +128,11 @@
 (defun phone-action ()
   (interactive)
   (let ((action (pop phone-actions)))
+    ;; Modifier taps and the Tab relay are keystroke delivery, not editing
+    ;; commands. Org compares last-command with this-command to decide
+    ;; whether both global and local visibility cycling should advance.
+    (when (member action '("control" "alt" "meta" "shift" "tab"))
+      (setq this-command last-command))
     (pcase action
       ((or "dark" "light")
        ;; Echo strings can contain literal colors from the previous theme.
