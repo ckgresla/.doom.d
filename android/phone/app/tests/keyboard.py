@@ -36,15 +36,36 @@ def difference(a, b, box):
     return ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean[0]
 
 
+def check_ime(expected):
+    if "mInputShown=" + str(expected).lower() not in shell("dumpsys input_method"):
+        raise AssertionError(f"Expected keyboard visible={expected}")
+
+
 if (not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu") != "1"
         or adb("emu", "avd", "name").splitlines()[0] != b"OrgPhone"
         or not shell("wm size").endswith("1080x2400")
         or not shell("wm density").endswith("420")):
     raise SystemExit("Requires disposable OrgPhone AVD, 1080x2400 at 420 dpi")
 
-# Start in the unmodified bundled note with the keyboard closed. Compare
-# actual buffer pixels, excluding clock, blinking cursor, echo area and IME.
+# Start in the unmodified bundled note with the keyboard closed.
+for name, coords in [("blank", "320 426"), ("indent", "77 332"), ("past-text", "980 333"),
+                     ("fold-leaf", "151 765"), ("closed-title", "310 765"),
+                     ("expand-leaf", "151 765")]:
+    shot = snapshot(name, "input tap " + coords)
+    check_ime(False)
+    if name == "fold-leaf":
+        folded = shot
+if difference(folded, shot, (85, 794, 909, 1100)) < 3:
+    raise AssertionError("Tapping the star did not change subtree visibility")
+snapshot("body", "input tap 246 332")
+check_ime(True)
+snapshot("dismiss", "input keyevent BACK")
+check_ime(False)
+print("Org controls and whitespace stayed quiet, visible body text opened the keyboard")
+
+# Compare buffer pixels, excluding clock, blinking cursor, echo area and IME.
 baseline = snapshot("initial", "input tap 321 290")
+check_ime(True)
 body = (65, 308, 1010, 1190)
 tab = "input tap 250 1452"
 shift_tab = "input tap 542 1452; sleep .12; " + tab
@@ -81,3 +102,24 @@ for name, action, expected in [
     if difference(actual, expected, body if name == "enter" else directory) > 1:
         raise AssertionError("Dired failed at " + name)
 print("Dired navigation and Enter returned to the folded note")
+
+# Restore Show All, focus the second-level Print tests heading and compare
+# the star positions to the top two levels of the original page.
+# Returning from Dired interrupts the Shift+Tab sequence. Use Doom's zR
+# to expand all levels regardless of the previous cycle state.
+restored = snapshot("restore", "input keyevent Z; input keycombination 59 46")
+if difference(baseline, restored, body) > 1:
+    raise AssertionError("Expected the expanded sample before testing z n")
+focused = snapshot("focus", "input tap 250 714; sleep .45; input keyevent Z N")
+
+
+def star_x(img, y):
+    bg = img.getpixel((38, y))
+    return min(x for x in range(45, 198)
+               if any(abs(img.getpixel((x, row)) - bg) > 65 for row in range(y-13, y+14)))
+
+
+for original_y, focused_y in [(282, 282), (475, 330)]:
+    if abs(star_x(baseline, original_y) - star_x(focused, focused_y)) > 2:
+        raise AssertionError("z n failed to rebase the heading hierarchy")
+print("z n moved the subtree to level-one spacing and retained child indentation")

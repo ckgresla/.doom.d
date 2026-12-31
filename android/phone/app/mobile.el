@@ -118,11 +118,12 @@
           evil-replace-state-cursor (list violet 'hbar)
           evil-motion-state-cursor (list violet 'box)
           evil-emacs-state-cursor (list violet 'box))))
-;; The desktop view can use zero margins on a narrow display. Preserve
-;; the phone's small inset there, without disturbing wider centered views.
+;; Keep the right wrap boundary independent of the deepest visible heading.
+;; Desktop writing views reserve extra width for virtual indentation.
+(advice-add 'my/writing--indent-columns :override (lambda (_window) 0))
 (defun phone-writing-inset (window)
-  (when (and my/writing-style (not (car (window-margins window))))
-    (set-window-margins window 2 1)))
+  (when (and my/writing-style (< (or (car (window-margins window)) 0) 2))
+    (set-window-margins window 2 (if (derived-mode-p 'org-mode) 2 1))))
 (with-eval-after-load 'visual-fill-column
   (advice-add 'visual-fill-column--set-margins :after #'phone-writing-inset '((depth . -90))))
 (defun phone-restore-insets (&rest _)
@@ -139,7 +140,8 @@
     (setq-local mode-line-format nil)
     (when (or (derived-mode-p 'text-mode 'prog-mode 'help-mode 'helpful-mode 'Info-mode)
               (eq major-mode 'fundamental-mode))
-      (setq-local left-margin-width 2 right-margin-width 1 line-spacing 0)
+      (setq-local left-margin-width 2 right-margin-width (if (derived-mode-p 'org-mode) 2 1)
+                  line-spacing 0)
       (visual-line-mode 1)
       (auto-fill-mode -1)
       (unless buffer-read-only (hl-line-mode 1)))))
@@ -150,7 +152,7 @@
 (phone-load "life.el")
 (defun phone-setup ()
   (setq-local fill-column 80 touch-screen-precision-scroll t
-              left-margin-width 2 right-margin-width 1 line-spacing 0)
+              left-margin-width 2 right-margin-width 2 line-spacing 0)
   ;; Keep Org indentation and structural markers on the same grid.
   (font-lock-add-keywords nil
     '(("^\\(?:\\*+ \\|[ \\t]*[-+] \\|[ \\t]+\\)" 0 'phone-column prepend)) 'append)
@@ -218,3 +220,4 @@
                              (run-at-time .05 nil #'phone-vertico-refresh))))
 (setq org-mouse-features '(activate-stars activate-checkboxes))
 (require 'org-mouse)
+(phone-load "phone-outline.el")

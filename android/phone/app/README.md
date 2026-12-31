@@ -24,6 +24,11 @@ Emacs echo area. The native minibuffer expands for completion and takes over
 the row while active. Inter uses fixed-width structural markers in Org.
 The down chevron collapses the accessory keys until the keyboard reopens.
 
+Tap a heading star to cycle the subtree. Stars, checkboxes, folded titles,
+virtual indentation and blank space keep the keyboard closed. Tap visible
+text in an expanded heading or its body to bring up the keyboard. The mode
+icon and minibuffer still request it explicitly.
+
 | Normal state | Action |
 | --- | --- |
 | `SPC m g g`, `SPC s s` | Search headings or lines using Consult |
@@ -31,6 +36,7 @@ The down chevron collapses the accessory keys until the keyboard reopens.
 | `SPC n n`, `SPC n a` | Capture to inbox, agenda |
 | `SPC m t`, `SPC m x`, Tab | TODO, checkbox, fold |
 | Shift then Tab | Org global visibility, cycling Overview → Contents → Show All → Overview |
+| `z n` | Open an Org subtree in an indirect buffer with level-one spacing |
 | Dired `h` / `l`, ← / → | Parent directory / open entry |
 | Dired `j` / `k`, ↓ / ↑, Enter | Next / previous entry, open entry |
 | Ctrl + Enter, Ctrl + Shift + Enter | Insert an Org sibling below or above |
@@ -49,6 +55,10 @@ The column guide in this menu is local. Set fill column uses Emacs’s
 `set-fill-column`. A guide beyond the visible width appears when you zoom
 out or lower the column. The two Doom writing views still target 80 columns.
 Soft wrapping, the guide and Auto Fill are independent.
+Org uses symmetric page margins. Deeper levels take space from the left,
+keeping a common right edge for soft wraps. Existing line breaks stay intact.
+`phone-outline.el` adjusts indentation inside the focused view with overlays.
+Edits go to the original note and retain the real number of stars.
 
 Browse directory opens Dired. Tap a file or directory to visit it and use the
 top path to go up. Local listings use ls-lisp and leave marks, keyboard
@@ -225,8 +235,11 @@ python3 "$app/tests/appearance.py" --serial "$EMULATOR_SERIAL" --out builds/appe
 For keyboard parity, start from the same fresh sample with the standard
 English Gboard layout on this AVD. The test compares the visible buffer
 after repeated accessory Shift then Tab with Android Shift+Tab key events.
-It also visits Dired and navigates with Gboard, arrows and Enter.
+It checks actual keyboard visibility for controls and text, visits Dired
+with Gboard, arrows and Enter, and compares star positions after `z n`.
+The batch tests cover editing in the focused view and restoring indentation.
 
 ```sh
+emacs -Q --batch -l "$app/tests/outline.el" -f ert-run-tests-batch-and-exit
 python3 "$app/tests/keyboard.py" --serial "$EMULATOR_SERIAL" --out builds/keyboard
 ```
