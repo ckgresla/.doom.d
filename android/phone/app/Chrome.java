@@ -52,14 +52,14 @@ final class Chrome {
   }
   private final Activity a;
   private final LinearLayout root,top,mode,keys;
-  private final TextView file,heading,separator;
+  private final TextView file,heading,separator,context,zoom;
   private final Icon left,more,cursor,star;
   private final FileObserver watch;
   private final Typeface mono,inter;
   private final Path home;
   private final float density;
   private int fg,bg,muted,key;
-  private boolean dark,ime,collapsed,ready,reading;
+  private boolean dark,ime,collapsed,ready,reading,prompt;
   private int echoPixels;
   private JSONArray state=new JSONArray();
   private static final String[] MOD={"escape","tab","control","shift","meta","alt","hide"};
@@ -86,14 +86,23 @@ final class Chrome {
     editor.setFitsSystemWindows(false);
     content.addView(root,new FrameLayout.LayoutParams(F,F));
     root.addView(top,F,dp(46));
-    root.addView(editor,new LinearLayout.LayoutParams(F,0,1));
+    FrameLayout stage=new FrameLayout(a);
+    stage.addView(editor,F,F);
+    zoom=text("",14);zoom.setVisibility(View.GONE);
+    zoom.setPadding(dp(14),dp(6),dp(14),dp(6));
+    FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(W,W,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+    badge.topMargin=dp(8);stage.addView(zoom,badge);
+    root.addView(stage,new LinearLayout.LayoutParams(F,0,1));
     root.addView(mode,F,dp(42));
     root.addView(keys,F,dp(48));
     top.setPadding(dp(6),0,dp(6),0);
     left=new Icon("Files",v->menu(false));
     more=new Icon("Quick commands",v->menu(true));
     top.addView(left,dp(48),F);
-    top.addView(new View(a),new LinearLayout.LayoutParams(0,1,1));
+    context=text("",15);context.setGravity(Gravity.CENTER);
+    context.setEllipsize(TextUtils.TruncateAt.START);
+    context.setOnClickListener(v->send("dired".equals(state.optString(11))?"up":"back"));
+    top.addView(context,new LinearLayout.LayoutParams(0,F,1));
     top.addView(more,dp(48),F);
     mode.setPadding(dp(6),0,dp(6),0);
     cursor=new Icon("Normal",v->send("mode"));
@@ -184,7 +193,8 @@ final class Chrome {
         String layout=new String(Files.readAllBytes(home.resolve("echo-layout")),"UTF-8");
         int overlap=layout.matches("[0-9]+") ? Integer.parseInt(layout) : 0;
         root.post(()->{
-          reading=layout.equals("prompt")||layout.equals("echo");
+          prompt=layout.equals("prompt");
+          reading=prompt||layout.equals("echo");
           echoPixels=Math.min(dp(40),overlap);
           update();
         });
@@ -195,7 +205,12 @@ final class Chrome {
     IO.execute(()->{
       try{
         JSONArray next=new JSONArray(new String(Files.readAllBytes(home.resolve("editor-state")),"UTF-8"));
-        root.post(()->{state=next;ready=true;update();});
+        root.post(()->{
+          boolean changed=ready && state.optInt(16)!=next.optInt(16)
+              && state.optString(0).equals(next.optString(0));
+          state=next;ready=true;update();
+          if(changed)showZoom();
+        });
       }catch(Exception e){ /* No state until the first buffer is ready. */ }
     });
   }
@@ -211,6 +226,7 @@ final class Chrome {
     });
   }
   void theme(boolean nightMode){
+    if(dark!=nightMode && active!=null)active.dismiss();
     dark=nightMode;bg=dark?0xff18181b:Color.WHITE;fg=dark?Color.WHITE:Color.BLACK;
     muted=dark?0xffb7bdc5:0xff68717c;key=dark?0xff28282e:0xfff2f2f5;
     root.setBackgroundColor(bg);
@@ -220,6 +236,15 @@ final class Chrome {
   }
   private GradientDrawable rounded(int color,int radius){
     GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
+  }
+  private final Runnable hideZoom=()->fadeZoom();
+  private void fadeZoom(){
+    zoom.animate().alpha(0).setDuration(160).withEndAction(()->zoom.setVisibility(View.GONE)).start();
+  }
+  private void showZoom(){
+    zoom.animate().cancel();zoom.removeCallbacks(hideZoom);
+    zoom.setText(state.optInt(16)+"%");zoom.setBackground(rounded(fg,18));zoom.setTextColor(bg);
+    zoom.setAlpha(1);zoom.setVisibility(View.VISIBLE);zoom.postDelayed(hideZoom,1100);
   }
   private void update(){
     mode.setBackgroundColor(bg);
@@ -233,6 +258,15 @@ final class Chrome {
     Typeface face=state.optInt(5)==1?inter:mono;
     file.setTypeface(face,Typeface.BOLD);heading.setTypeface(face);
     file.setTextColor(fg);heading.setTextColor(muted);separator.setTextColor(muted);
+    String kind=state.optString(11);
+    boolean directory="dired".equals(kind),reader="help".equals(kind)||"info".equals(kind);
+    // Consult can preview another buffer while the command still belongs
+    // to its original window. Do not offer a stale Up/Back target.
+    context.setVisibility(prompt?View.INVISIBLE:View.VISIBLE);
+    context.setTextColor(fg);context.setEnabled(directory||reader);
+    context.setText(directory?"↑  "+state.optString(17):reader?"‹  "+("info".equals(kind)?"Info":"Help"):"");
+    heading.setContentDescription(directory?"Parent directory":"org".equals(kind)?"Find a heading":
+        "code".equals(kind)?"Find a symbol":"Search buffer");
     cursor.setContentDescription(state.optString(1)+" mode");
     for(Icon i:new Icon[]{left,more,cursor,star}) i.invalidate();
     for(int i=0;i<keys.getChildCount();i++){
@@ -261,28 +295,79 @@ final class Chrome {
     LinearLayout list=new LinearLayout(a);list.setOrientation(LinearLayout.VERTICAL);
     ScrollView scroll=new ScrollView(a);scroll.addView(list);
     list.setPadding(dp(12),dp(10),dp(12),dp(12));
-    Dialog win=new Dialog(a,android.R.style.Theme_Material_Dialog_NoActionBar);
+    Dialog win=new Dialog(a,right?android.R.style.Theme_Material_Dialog_NoActionBar:
+                            android.R.style.Theme_Material_NoActionBar);
     active=win;
     win.setOnDismissListener(d->active=null);
     win.setCanceledOnTouchOutside(true);
-    win.setContentView(scroll);
+    if(right) win.setContentView(scroll);
+    else{
+      LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
+      panel.setOnApplyWindowInsetsListener((v,in)->{
+        v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),
+                     in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());
+        return in.consumeSystemWindowInsets();
+      });
+      LinearLayout header=row();header.setPadding(dp(24),0,dp(8),0);
+      TextView title=text("Files",22);title.setTypeface(inter,Typeface.BOLD);
+      header.addView(title,new LinearLayout.LayoutParams(0,F,1));
+      header.addView(new Icon("Close",v->win.dismiss()),dp(48),F);
+      panel.addView(header,F,dp(58));
+      panel.addView(scroll,new LinearLayout.LayoutParams(F,0,1));
+      win.setContentView(panel);
+    }
     Window window=win.getWindow();
-    window.setBackgroundDrawable(rounded(bg,22));
+    window.setBackgroundDrawable(rounded(bg,right?22:0));
+    if(!right){
+      window.setStatusBarColor(bg);window.setNavigationBarColor(bg);
+      window.getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
     window.setDimAmount(dark?.50f:.24f);
     window.setGravity(Gravity.CENTER);
     window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     window.getDecorView().setClipToOutline(true);
     if(right){
       item(win,list,"Escape","C-g","recover");
-      item(win,list,"Find a heading","SPC m g g","headings");item(win,list,"Search buffer","SPC s s","search");
-      item(win,list,"Change TODO state","SPC m t","todo");item(win,list,"Capture","SPC n n","capture");
-      item(win,list,"Save buffer","SPC f s","save");item(win,list,"Local Git checkpoint","SPC g S","sync");
+      String kind=state.optString(11);
+      if("org".equals(kind)){
+        item(win,list,"Find a heading","SPC m g g","headings");
+        item(win,list,"Change TODO state","SPC m t","todo");
+        item(win,list,"Capture","SPC n n","capture");
+      }else if("dired".equals(kind)){
+        item(win,list,"Open entry","RET","open");
+        item(win,list,"Parent directory","","up");
+        item(win,list,"Refresh directory","","refresh");
+      }else if("code".equals(kind)){
+        item(win,list,"Find a symbol","","headings");
+      }else if("info".equals(kind)||"help".equals(kind)){
+        item(win,list,"Return to buffer","q","back");
+      }
+      item(win,list,"Search buffer","SPC s s","search");
+      if(state.optInt(12)>0)item(win,list,"Save buffer","SPC f s","save");
+      if(state.optInt(13)>0)item(win,list,"Local Git checkpoint","SPC g S","sync");
+      item(win,list,"All commands","M-x","mx");
+      section(list,"Display");
+      LinearLayout sizes=row();
+      for(String option:new String[]{"−",state.optInt(16)+"%","+"}){
+        TextView button=text(option,option.endsWith("%")?15:21);
+        button.setGravity(Gravity.CENTER);button.setBackground(rounded(key,12));
+        String action=option.equals("−")?"zoom-out":option.equals("+")?"zoom-in":"zoom-reset";
+        button.setContentDescription(action);
+        button.setOnClickListener(v->{win.dismiss();send(action);});
+        LinearLayout.LayoutParams par=new LinearLayout.LayoutParams(0,dp(44),1);
+        par.setMargins(dp(4),0,dp(4),0);sizes.addView(button,par);
+      }
+      list.addView(sizes,F,dp(56));
       item(win,list,state.optInt(5)>0?"JetBrains Mono NL":"Inter",state.optInt(5)>0?"SPC t x":"SPC t n","font");
       item(win,list,state.optInt(4)>0?"Show mode line":"Hide mode line","SPC t m","bar");
-      item(win,list,state.optInt(6)>0?"Turn off Auto Fill":"Turn on Auto Fill","SPC t a","fill");
-      item(win,list,"All commands","M-x","mx");
-
+      if(state.optInt(12)>0){
+        item(win,list,state.optInt(6)>0?"Turn off Auto Fill":"Turn on Auto Fill","SPC t a","fill");
+        item(win,list,state.optInt(14)>0?"Hide column guide":"Show column guide","","guide");
+        item(win,list,"Set fill column",state.optString(15),"column");
+      }
     }else{
+      item(win,list,"Browse directory","Dired","directory");
+      item(win,list,"Home directory","~/","home");
       item(win,list,"Find a file","SPC .","files");item(win,list,"Open buffers","SPC b b","buffers");
       item(win,list,"Agenda","SPC n a","agenda");
       item(win,list,"Capture","SPC n n","capture");
@@ -295,10 +380,11 @@ final class Chrome {
       section(list,"Recent files");
 
       JSONArray files=state.optJSONArray(9);
-      if(files!=null) for(int i=0;i<files.length();i++)item(win,list,files.optString(i),"","recent/"+files.optString(i));
+      if(files!=null) for(int i=0;i<files.length();i++)item(win,list,files.optString(i),"","recent/"+i);
       item(win,list,"All recent files","SPC f r","recent");
     }
     win.show();
+    if(!right){window.setLayout(F,F);return;}
     int width=Math.min(dp(356),root.getWidth()-dp(40));
     int height=Math.max(dp(140),root.getHeight()-root.getPaddingBottom()-root.getPaddingTop()-dp(48));
     list.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
@@ -314,6 +400,7 @@ final class Chrome {
     LinearLayout v=row();v.setPadding(dp(13),0,dp(13),0);
     v.addView(text(title,15),new LinearLayout.LayoutParams(0,F,1));
     TextView binding=text(shortcut,12);binding.setTextColor(muted);binding.setTypeface(mono);v.addView(binding,W,F);
+    v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(key),null,rounded(fg,10)));
     v.setOnClickListener(x->{win.dismiss();if(action.equals("recover"))root.post(()->escape(true));else send(action);});
     list.addView(v,F,dp(49));
   }
@@ -326,6 +413,7 @@ final class Chrome {
       Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(fg);p.setStrokeWidth(1.7f);p.setStrokeCap(Paint.Cap.ROUND);
       if(isPressed()){p.setColor(key);c.drawCircle(0,0,18,p);p.setColor(fg);}
       switch(type){
+        case "Close": c.drawLine(-6,-6,6,6,p);c.drawLine(6,-6,-6,6,p);break;
         case "Files": p.setStrokeWidth(1.95f);p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-10,-8,10,8,3,3,p);c.drawLine(-3,-8,-3,8,p);break;
         case "Quick commands": for(int i=-6;i<=6;i+=6)c.drawCircle(i,0,1.85f,p);break;
         case "M-x":

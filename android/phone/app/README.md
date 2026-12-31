@@ -12,10 +12,11 @@ only when the file is absent. Use the left button for buffers, recent files,
 agenda and capture, and the upper right menu for shortcuts. Tap the file name
 to switch buffers or the heading beside it to jump. The left cursor icon
 toggles insert and normal state. The star starts the real Emacs minibuffer.
-The centered file menu lists up to six local bookmarks. Use Set bookmark to
-add one. The upper right menu's Escape sends C-g even during single-key prompts
+The full-screen Files panel lists local bookmarks and recent files across
+modes. Use Set bookmark to add one. The upper right menu's Escape sends C-g even during single-key prompts
 and resets the window layout, preserving open buffers. Touch scrolling is
-vertical by default. Customize `touch-screen-enable-hscroll` to opt in.
+vertical with momentum by default. Touch again to brake. Toggle gliding
+with `M-x phone-momentum-mode`. Customize `touch-screen-enable-hscroll` to opt in.
 Tap an accessory modifier once for one key, twice to lock it, or Esc to reset.
 A locked modifier is underlined. Idle mode information shares space with the
 Emacs echo area. The native minibuffer expands for completion and takes over
@@ -31,9 +32,34 @@ The down chevron collapses the accessory keys until the keyboard reopens.
 | Ctrl + Enter, Ctrl + Shift + Enter | Insert an Org sibling below or above |
 | `SPC t n`, `SPC t x` | Inter, JetBrains Mono NL for editor and mode line |
 | `SPC t m`, `SPC t a`, `SPC t w` | Mode line, Auto Fill (initially off), visual wrapping |
+| `SPC t c` | Doom global fill column indicator |
+| `SPC z +`, `SPC z -`, `SPC z 0` | Change or reset the default text scale |
 | `SPC f p`, `SPC f P` | Find a private config file or browse the phone config |
 | `SPC f s`, `SPC f S` | Save, save as |
 | `SPC g S` | Local Git checkpoint in ~/notes, Life command elsewhere |
+
+The ellipsis menu follows the selected buffer. Pinching or using its zoom
+controls changes that buffer's scale. The percentage combines local and
+default scale. Tap the percentage between the zoom buttons to reset both.
+The column guide in this menu is local. Set fill column uses Emacs’s
+`set-fill-column`. A guide beyond the visible width appears when you zoom
+out or lower the column. The two Doom writing views still target 80 columns.
+Soft wrapping, the guide and Auto Fill are independent.
+
+Browse directory opens Dired. Tap a file or directory to visit it and use the
+top path to go up. Local listings use ls-lisp and leave marks, keyboard
+commands, detailed listings and editable Dired under Emacs control. The home
+directory contains the app's own changing state files. Refresh it manually.
+Info, Help and Helpful reuse the selected window. Use the top label to return.
+The mode line opens headings in Org, symbols in code and search elsewhere.
+
+`theme.el` assigns roles to Emacs faces and maps unrecognized explicit
+colors after package loading. Frame internals, literal ANSI and color
+previews, and functional separator glyphs are exempt. This applies to named
+faces. Packages that draw images, set inline colors or use their own native
+UI can bypass it. `reader.el` contains Dired and documentation layout.
+`momentum.el` continues vertical motion using device timestamps and native
+Emacs pixel scrolling. The Android hooks leave desktop Doom unchanged.
 
 Saved top-level Org files are checkpointed together after one second. No
 network permission, remote, credentials, personal notes or external storage
@@ -125,6 +151,13 @@ heading candidates. Check cold collection separately from repeat calls. The
 renderer distribution includes swipes and gives no direct measure of IME or
 input-to-display latency. Reproduce a slow case with both profiles and inspect
 a trace before deciding whether the fault is in Lisp, Android or native code.
+
+After timing, the runner starts a separate debug session. The `ui` object in
+`runs.json` records which modes initialized, exemptions, light/dark face
+violations, and the start position, speed in px/s, end position and horizontal
+offset for a coast and a tap to brake. These checks exercise a sample of major
+modes and all loaded named faces. Loading a mode does not test every command
+or its external dependencies.
 
 Before a release, verify the first leader sequence leaves the file unchanged,
 a nested checkbox gets a sibling through the actual soft keyboard, filtered

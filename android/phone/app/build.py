@@ -201,6 +201,7 @@ with tempfile.TemporaryDirectory() as td:
                 asset(path, "phone/" + path.name)
         asset(src / "info.org", "notes/info.org")
         if args.debug:
+            asset(src / "tests/ui-audit.el", "phone/ui-audit.el")
             asset(src.parent / "scroll-study.el", "phone/scroll-study.el")
         apk.writestr("assets/profile/.emacs", ";; Phonemacs uses early-init.el.\n")
     run(bt / "zipalign", "-P", "16", "-f", "4", t / "raw.apk", t / "aligned.apk")

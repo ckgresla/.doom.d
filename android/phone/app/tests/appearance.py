@@ -104,6 +104,22 @@ try:
         > 3
     ):
         raise AssertionError("Sideways swipe displaced editor text")
+    # Keep a screenshot of a real selected TODO, including its indent.
+    shell("input keyevent SPACE T X; sleep .5; input keyevent KEYCODE_1 KEYCODE_7; input text G")
+    time.sleep(2)
+    for mode in ("no", "yes"):
+        shell("cmd", "uimode", "night", mode)
+        time.sleep(1)
+        focused()
+        data = adb("exec-out", "screencap", "-p")
+        (args.out / (mode + "-todo.png")).write_bytes(data)
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        pixels = im.crop((135, 1025, 235, 1070)).getcolors(maxcolors=5000)
+        red = sum(n for n, (r, g, b) in pixels if r - g > 55 and r - b > 40)
+        if red < 120 or im.getpixel((920, 1045)) == im.getpixel((920, 1095)):
+            raise AssertionError("Selected TODO lost its color or row highlight")
+    shell("input", "text", "gg")
+    print("TODO and row highlight coexisted in light and dark themes")
     print("Menu alignment, contrast, fringe and horizontal swipe checks passed")
     print("Both surfaces changed fonts and followed the theme in both directions")
 finally:

@@ -31,6 +31,7 @@ public final class Phone extends Application {
     if((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0){
       Files.deleteIfExists(home.resolve("phone/bench.el"));
       Files.deleteIfExists(home.resolve("phone/scroll-study.el"));
+      Files.deleteIfExists(home.resolve("phone/ui-audit.el"));
     }
     String version=getPackageCodePath();
     if(Files.exists(stamp) && new String(Files.readAllBytes(stamp), "UTF-8").equals(version)) return;
@@ -61,7 +62,37 @@ public final class Phone extends Application {
         } finally { Files.deleteIfExists(tmp); }
       }
     }
+    directoryGlyph(home.resolve("phone/folder.png"),true);
+    directoryGlyph(home.resolve("phone/page.png"),false);
     updates.commit();
     Files.write(stamp,version.getBytes("UTF-8"));
+  }
+
+  // A transparent 44dp canvas gives Dired rows a consistent touch height.
+  private void directoryGlyph(Path path,boolean folder) throws IOException {
+    float d=getResources().getDisplayMetrics().density;
+    android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(
+      Math.round(30*d),Math.round(44*d),android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Canvas canvas=new android.graphics.Canvas(bitmap);
+    canvas.scale(d,d);
+    android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    ink.setColor(folder?0xff739ccb:0xff8c929e);
+    ink.setStyle(android.graphics.Paint.Style.STROKE);
+    ink.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    ink.setStrokeWidth(1.55f);
+    android.graphics.Path lines=new android.graphics.Path();
+    if(folder){
+      lines.moveTo(1,16);lines.lineTo(8,16);lines.lineTo(10.5f,18);lines.lineTo(19,18);
+      lines.lineTo(19,29);lines.lineTo(1,29);
+    }else{
+      lines.moveTo(3,13); lines.lineTo(12,13);lines.lineTo(17,18);
+      lines.lineTo(17,31);lines.lineTo(3,31);
+      canvas.drawLine(12,13,12,18,ink);canvas.drawLine(12,18,17,18,ink);
+    }
+    lines.close(); ink.setPathEffect(new android.graphics.CornerPathEffect(1.8f));
+    canvas.drawPath(lines,ink);
+    try(OutputStream out=Files.newOutputStream(path)){
+      bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+    }
   }
 }

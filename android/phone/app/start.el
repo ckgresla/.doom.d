@@ -50,6 +50,8 @@
           (phone-write "~/started" (format "%s %s %s %.1f %s" emacs-version system-type phone-profile
                                           (* 1000 (- (float-time) phone-start))
                                           (fboundp 'inotify-add-watch)))
+          (when (and (equal phone-profile "mobile") (file-exists-p "~/audit-ui"))
+            (phone-load "ui-audit.el"))
           (when (file-exists-p "~/measure") (phone-load "bench.el"))))
     (error (phone-diagnostic err))))
 (add-hook 'emacs-startup-hook #'phone-open 90)

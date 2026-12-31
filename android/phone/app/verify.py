@@ -129,6 +129,43 @@ def record():
     (out / "runs.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
+def audit_ui():
+    stop()
+    private("echo mobile >profile; if test -f measure; then mv measure measure.off; fi; "
+            ": >audit-ui; : >audit.json; : >motion.json; : >failure")
+    launch()
+    for _ in range(90):
+        time.sleep(0.4)
+        failure = private("cat failure")
+        if failure:
+            raise RuntimeError(failure)
+        data = private("cat audit.json")
+        if data:
+            break
+    else:
+        raise TimeoutError("No UI audit from debug APK")
+    audit = json.loads(data)
+    report["ui"] = audit
+    record()
+    if audit["light"] or audit["dark"] or audit["errors"]:
+        raise RuntimeError(audit)
+    time.sleep(0.6)
+    for name, interrupt in [("coast", ""), ("brake", "; sleep .10; input tap 520 750")]:
+        private(": >motion.json")
+        shell("input swipe 530 1690 530 617 230" + interrupt)
+        time.sleep(1.1)
+        motion = private("cat motion.json")
+        if not motion:
+            raise AssertionError(f"No recorded fling for {name}")
+        start, speed, end, offset = audit[name] = json.loads(motion)
+        record()
+        if end <= start or offset or speed <= 0:
+            raise AssertionError(f"Bad scroll for {name}: {motion}")
+    if audit["brake"][2] - audit["brake"][0] >= audit["coast"][2] - audit["coast"][0]:
+        raise AssertionError("New touch did not shorten the glide")
+    print(f'UI audit passed in {len(audit["modes"])} modes, {audit["faces"]} loaded faces')
+
+
 installed = False
 try:
     adb("install", "--no-incremental", "-r", str(args.apk))
@@ -152,6 +189,7 @@ try:
                 len(r["samples"]["app_frame_ms"]),
                 flush=True,
             )
+    audit_ui()
 except BaseException as e:
     report["errors"].append(type(e).__name__)
     record()
@@ -160,7 +198,7 @@ finally:
     if installed:
         stop()
         private(
-            "echo mobile >profile; if test -f measure; then mv measure measure.off; fi; : >editor-state"
+            "echo mobile >profile; if test -f measure; then mv measure measure.off; fi; if test -f audit-ui; then mv audit-ui audit-ui.off; fi; : >editor-state"
         )
         launch()
 rows = [
