@@ -5,3 +5,4 @@ d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0 org/slf4j/slf4j
 df69bf8c042e9335fdd11542eab6f27413105f4b9789c56f0ffaf5c72a2abc38 com/github/mwiede/jsch/2.28.10/jsch-2.28.10.jar
 f8471624d96e15b69f8a26ce054e724725b52acfb8f49752c4b7790dd03ac3d7 org/eclipse/jgit/org.eclipse.jgit.ssh.jsch/6.10.1.202505221210-r/org.eclipse.jgit.ssh.jsch-6.10.1.202505221210-r.jar
 12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar
+f05496e255734759f0d4b5632da7b24f81313147c78c69e90ad045d096191344 org/jsoup/jsoup/1.21.2/jsoup-1.21.2.jar

@@ -1,0 +1,2 @@
+5a5c8982d8bd7d6e3bb1a0713049e3c78b719ec32b20f6b619885cec30a0dd61 org/smali/dexlib2/2.5.2/dexlib2-2.5.2.jar
+bc65dea7cfd9e4dacf8419d8af0e741655857d27885bb35d943d7187fc3a8fce com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.jar

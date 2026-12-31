@@ -22,6 +22,7 @@ public final class Phone extends Application {
     Path home=getFilesDir().toPath(), stamp=home.resolve(".phone-version");
     // A process restart must never replay a stale tap or show stale note metadata.
     Files.deleteIfExists(home.resolve("editor-state"));
+    Files.deleteIfExists(home.resolve("book-request"));
     Files.deleteIfExists(home.resolve("diff.tmp"));
     try(DirectoryStream<Path> leftovers=Files.newDirectoryStream(home,"diff-[0-9]*")){
       for(Path file:leftovers)Files.deleteIfExists(file);
@@ -64,6 +65,8 @@ public final class Phone extends Application {
     }
     directoryGlyph(home.resolve("phone/folder.png"),true);
     directoryGlyph(home.resolve("phone/page.png"),false);
+    for(String glyph:new String[]{"note","project","history","bookmark"})
+      dashboardGlyph(home.resolve("phone/"+glyph+".png"),glyph);
     updates.commit();
     Files.write(stamp,version.getBytes("UTF-8"));
   }
@@ -94,5 +97,36 @@ public final class Phone extends Application {
     try(OutputStream out=Files.newOutputStream(path)){
       bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
     }
+  }
+
+  // Transparent margins are part of the Emacs button, including its hit area.
+  private void dashboardGlyph(Path path,String glyph) throws IOException {
+    float d=getResources().getDisplayMetrics().density;
+    android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(
+      Math.round(34*d),Math.round(52*d),android.graphics.Bitmap.Config.ARGB_8888);
+    android.graphics.Canvas c=new android.graphics.Canvas(bitmap);
+    c.scale(d,d);c.translate(11,26);
+    android.graphics.Paint pen=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    pen.setColor(0xff848d99);pen.setStrokeWidth(1.65f);
+    pen.setStyle(android.graphics.Paint.Style.STROKE);
+    pen.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+    pen.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    switch(glyph){
+      case "note":
+        c.drawRoundRect(-7,-9,7,9,2,2,pen);
+        c.drawLine(-3,-3,3,-3,pen);c.drawLine(-3,1,1,1,pen);break;
+      case "project":
+        c.drawCircle(-1.5f,-1.5f,6.8f,pen);c.drawLine(3.5f,3.5f,9,9,pen);break;
+      case "history":
+        c.drawCircle(0,0,8.5f,pen);c.drawLine(0,-4.5f,0,0,pen);c.drawLine(0,0,3.5f,2,pen);break;
+      case "bookmark":
+        android.graphics.Path shape=new android.graphics.Path();
+        shape.moveTo(-6.5f,9);shape.lineTo(-6.5f,-7);shape.quadTo(-6.5f,-9,-4.5f,-9);
+        shape.lineTo(4.5f,-9);shape.quadTo(6.5f,-9,6.5f,-7);shape.lineTo(6.5f,9);
+        shape.lineTo(0,4.5f);shape.close();c.drawPath(shape,pen);break;
+    }
+    try(OutputStream out=Files.newOutputStream(path)){
+      bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+    }finally{bitmap.recycle();}
   }
 }

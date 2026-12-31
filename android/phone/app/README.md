@@ -9,12 +9,12 @@ it or clearing its data removes the private home, including local Git history.
 
 With Life installed the first buffer is `~/life/org/info.org`. An unprovisioned
 installation starts in a disposable `~/notes/info.org` example. The sample
-is copied only when absent. Use the left button for buffers, recent files,
-agenda and capture, and the upper right menu for shortcuts. Tap the file name
+is copied only when absent. The left panel groups Commands above Recent files.
+The upper right menu holds Escape, Open keyboard, and display settings. Tap the file name
 to switch buffers or the heading beside it to jump. The left cursor icon
 toggles insert and normal state. The star starts the real Emacs minibuffer.
-The full-screen Files panel lists local bookmarks and recent files across
-modes. Use Set bookmark to add one. The upper right menu's Escape sends C-g even during single-key prompts
+Use Files → Bookmarks to jump to a saved location or set a bookmark.
+The upper right menu's Escape sends C-g even during single-key prompts
 and resets the window layout, preserving open buffers. Touch scrolling is
 vertical with momentum by default. Touch again to brake. Toggle gliding
 with `M-x phone-momentum-mode`. Customize `touch-screen-enable-hscroll` to opt in.
@@ -23,16 +23,24 @@ A locked modifier is underlined. Idle mode information shares space with the
 Emacs echo area. The native minibuffer expands for completion and takes over
 the row while active. Inter uses fixed-width structural markers in Org.
 The down chevron collapses the accessory keys until the keyboard reopens.
+Use **⋯ → Open keyboard** to request it without changing Evil state.
+The toolbar order is Esc, Tab, collapse, Alt, Meta, Shift, Ctrl. One-shot
+and locked modifier states stay visible while using Consult.
+**Files → Dashboard** opens Doom's start page, with the main note,
+project search, recent files and bookmarks. The JetBrains Mono NL title
+uses one vertical divider. The rows are Emacs buttons in the Doom dashboard.
 
-Tap a heading star to cycle the subtree. Stars, checkboxes, folded titles,
-virtual indentation and blank space keep the keyboard closed. Tap visible
-text in an expanded heading or its body to bring up the keyboard. The mode
-icon and minibuffer still request it explicitly.
+Tap a folded title to reveal its subtree with the keyboard closed. Tap the
+expanded title or body to bring up the keyboard. Tap the star to close the
+section. Stars retain Org's visibility cycle. Checkboxes, virtual indentation
+and blank space keep the keyboard closed. The mode icon and minibuffer still
+request it explicitly.
 
 | Normal state | Action |
 | --- | --- |
 | `SPC m g g`, `SPC s s` | Search headings or lines using Consult |
 | `SPC b b`, `SPC f r`, `SPC .` | Buffers, recent files, find file |
+| `SPC SPC`, `SPC p f`, `SPC p p` | Projectile file picker, same picker, switch projects |
 | `SPC n n`, `SPC n a` | Capture to inbox, agenda |
 | `SPC m t`, `SPC m x`, Tab | TODO, checkbox, fold |
 | Shift then Tab | Org global visibility, cycling Overview → Contents → Show All → Overview |
@@ -51,14 +59,59 @@ icon and minibuffer still request it explicitly.
 The ellipsis menu follows the selected buffer. Pinching or using its zoom
 controls changes that buffer's scale. The percentage combines local and
 default scale. Tap the percentage between the zoom buttons to reset both.
-The column guide in this menu is local. Set fill column uses Emacs’s
-`set-fill-column`. A guide beyond the visible width appears when you zoom
-out or lower the column. The two Doom writing views still target 80 columns.
+The column guide in this menu is local. The fill column defaults to 80.
+A guide beyond the visible width appears when you zoom out.
 Soft wrapping, the guide and Auto Fill are independent.
 Org uses symmetric page margins. Deeper levels take space from the left,
 keeping a common right edge for soft wraps. Existing line breaks stay intact.
 `phone-outline.el` adjusts indentation inside the focused view with overlays.
 Edits go to the original note and retain the real number of stars.
+
+The Android profile registers Life and the sample notes directory as
+Projectile projects and uses its native Lisp indexer. Shell-dependent
+commands such as building a project still require the relevant tools.
+
+### Samsung cursor control
+
+With Samsung Keyboard's spacebar action set to cursor control, hold the
+spacebar and drag. Single horizontal steps remain precise. Repeated fast
+virtual arrow events accelerate to at most four characters or two visual
+lines per event and are coalesced per animation frame. Hardware keyboards,
+modifier chords and minibuffer navigation keep their ordinary behavior.
+This is a custom curve. Samsung controls gesture recognition and thresholds.
+
+The pinned GNU 31.1 EmacsView normally returns null for command-mode input.
+That prevents Samsung from moving the caret. The build tool
+`tools/CommandMode.java` replaces only that null return with a call to
+`CommandInput.create`. This uses a blank virtual selection for Samsung
+Keyboard and falls back to the original null result for other keyboards.
+Emacs retains its native input connections for text editing and prompts.
+Recheck the instruction layout and device tests before changing runtimes.
+
+## PDF and EPUB files
+
+Open **Files → Open from Android** to import a PDF or EPUB through Android's
+picker. This stores a private copy under `~/books`, outside Life. Long-press
+its Recent files entry to remove that copy. Local files opened with Emacs
+`find-file` or Dired are read in place. Reading positions are saved.
+Back returns to Emacs. Imported files appear by name in Recent files.
+
+Use **Find** or Ctrl+F to search, submit with Enter, then use the arrows.
+Space and Shift+Space page forward and back. PDF text search uses Android
+15's PdfRenderer. Image-only scans need an OCR text layer. Pinch or
+double-tap to zoom. Tap the page count to go to a page. Dark mode inverts
+PDF pages including photos. **Aa** switches appearance for both formats.
+
+EPUBs reflow continuously in an offline WebView. The reader sanitizes the
+spine, omits publisher scripts and styles, and uses local images. Tap the
+progress label for sections. Adjust the typeface, spacing and margins in
+**Aa**, and the font size with −/+. EPUB positions are scroll fractions,
+so reflow can move the exact line. The reader targets unencrypted books,
+with a 2 MiB limit per XHTML section and a 20-million-character text budget.
+
+**Mark** or `m` records a location locally and sends it to Emacs bookmarks.
+Return via **Marks**, the apostrophe key, or Files → Bookmarks. These
+bookmarks point to files on this installation. Keep the book available.
 
 Browse directory opens Dired. Tap a file or directory to visit it and use the
 top path to go up. Local listings use ls-lisp and leave marks, keyboard
@@ -77,8 +130,8 @@ Emacs pixel scrolling. The Android hooks leave desktop Doom unchanged.
 
 ## Life
 
-Use **Files → Life** for Dired, **Open info.org** for the main note, and
-**Life sync log** to revisit the current session's log. In a Life buffer
+Use **Files → Life directory** for Dired and **Dashboard → Open info.org**
+for the main note. In a Life buffer
 `SPC g S` and **Sync Life** use Doom's `my/life-sync` and its full-window
 `*Life sync*` buffer. Press `q` or tap the top label to restore the previous
 layout. The worker continues if the log is closed.
@@ -139,7 +192,8 @@ This provides change indicators, not hunk staging or remote synchronization.
 Use JDK 17 on PATH, Python 3.11+ with fonttools, Android SDK platform 35 and Build Tools
 35.0.0. Set ANDROID_HOME to the SDK. Set RUNTIME to the local ARM64 GNU
 Emacs 31.1 APK. The builder rejects a different digest. It reuses the APK's
-resources, classes, native editor and Lisp. The new manifest, launcher and
+resources, classes, native editor and Lisp with the command-mode change
+described above. The new manifest, launcher and
 Android controls are compiled separately. There is no C fork. Phone.java
 depends on this exact runtime's initialization methods.
 
@@ -174,12 +228,15 @@ the same key. Never install the debug variant on a personal device.
 
 ```sh
 app="$HOME/.doom.d/android/phone/app"
-mkdir -p work/deps builds
-while read -r digest path; do
-  dest="work/deps/${path##*/}"
-  [ -f "$dest" ] || curl -fsSL "https://repo.maven.apache.org/maven2/$path" -o "$dest"
-  printf '%s  %s\n' "$digest" "$dest" | shasum -a 256 -c - || exit 1
-done < "$app/deps.txt"
+mkdir -p work/deps work/host-deps builds
+for list in "$app/deps.txt" "$app/tools/host-deps.txt"; do
+  dir=$(basename "$list" .txt)
+  while read -r digest path; do
+    dest="work/$dir/${path##*/}"
+    [ -f "$dest" ] || curl -fsSL "https://repo.maven.apache.org/maven2/$path" -o "$dest"
+    printf '%s  %s\n' "$digest" "$dest" | shasum -a 256 -c - || exit 1
+  done < "$list"
+done
 python3 "$app/build.py" --runtime "$RUNTIME" --out builds/Phonemacs.apk
 adb -s "$PHONE_SERIAL" install --user 0 --no-incremental -r builds/Phonemacs.apk
 adb -s "$PHONE_SERIAL" shell am start --user 0 -n dev.ckg.orgphone/.Launch
@@ -233,7 +290,9 @@ python3 "$app/tests/appearance.py" --serial "$EMULATOR_SERIAL" --out builds/appe
 ```
 
 For keyboard parity, start from the same fresh sample with the standard
-English Gboard layout on this AVD. The test compares the visible buffer
+English Gboard layout on this AVD. The test checks for a single centered
+vertical divider on the dashboard and opens the note by touch without
+raising the keyboard. It then compares the visible buffer
 after repeated accessory Shift then Tab with Android Shift+Tab key events.
 It checks actual keyboard visibility for controls and text, visits Dired
 with Gboard, arrows and Enter, and compares star positions after `z n`.

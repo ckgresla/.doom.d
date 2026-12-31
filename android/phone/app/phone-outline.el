@@ -9,20 +9,45 @@
     (apply original contact args)))
 (advice-add 'touch-screen-handle-point-up :around #'phone-with-tap-position)
 
+(defun phone-buffer-tap-p (pos)
+  (and (posn-point pos) (not (posn-area pos)) (not (posn-string pos))))
+
+(defun phone-org-folded-title-p ()
+  (and (not (eolp)) (not (invisible-p (point)))
+       (org-at-heading-p) (>= (point) (match-end 0))
+       (org-fold-folded-p (line-end-position) 'outline)))
+
+(defun phone-org-tap (event)
+  "Place point normally, revealing a folded title on the first tap only."
+  (interactive "e")
+  (mouse-set-point event)
+  (let ((pos (event-end event)))
+    (when (and (derived-mode-p 'org-mode) (phone-buffer-tap-p pos))
+      (save-excursion
+        ;; Use the actual hit even if Evil moved point off a newline.
+        (goto-char (posn-point pos))
+        (when (phone-org-folded-title-p)
+          (beginning-of-line)
+          (run-hook-with-args 'org-pre-cycle-hook 'subtree)
+          (org-fold-show-subtree)
+          (setq org-cycle-subtree-status 'subtree)
+          (run-hook-with-args 'org-cycle-hook 'subtree))))))
+
+;; Emacs asks the keyboard predicate before dispatching mouse-1. Leave
+;; mouse-2 alone so Org still handles stars, checkboxes and links itself.
+(define-key org-mode-map [mouse-1] #'phone-org-tap)
+(add-to-list 'touch-screen-set-point-commands #'phone-org-tap)
+
 (defun phone-tap-text-p ()
   (or (minibufferp)
-      (and (or (not phone-tap-position)
-               (and (posn-point phone-tap-position)
-                    (not (posn-area phone-tap-position))
-                    (not (posn-string phone-tap-position))))
+      (and (or (not phone-tap-position) (phone-buffer-tap-p phone-tap-position))
            (not (or (eolp) (invisible-p (point))
                     (get-char-property (point) 'read-only)
                     (get-char-property (point) 'button)))
            (not (and (derived-mode-p 'org-mode)
                      (or (eq (get-char-property (point) 'keymap) org-mouse-map)
-                         (and (org-at-heading-p)
-                              (or (< (point) (match-end 0))
-                                  (org-fold-folded-p (line-end-position) 'outline)))))))))
+                         (and (org-at-heading-p) (< (point) (match-end 0)))
+                         (phone-org-folded-title-p)))))))
 
 ;; Undo the stock Android config's forced keyboard, including read-only text.
 ;; Explicit mode-button and minibuffer requests are independent of this path.
@@ -109,3 +134,15 @@
     (add-hook 'after-change-functions #'phone-outline-change 95 t)
     (phone-outline-refresh)))
 (advice-add 'org-tree-to-indirect-buffer :after #'phone-outline-focus)
+
+;; Take priority over Evil's jump key only on Org headings.
+(defun phone-heading-tab-binding (command)
+  (and (derived-mode-p 'org-mode) (org-at-heading-p)
+       (memq (bound-and-true-p evil-state) '(normal insert motion emacs nil))
+       command))
+(defvar phone-heading-keys
+  (let ((map (make-sparse-keymap)))
+    (dolist (key (list (kbd "TAB") [tab]))
+      (define-key map key '(menu-item "" org-cycle :filter phone-heading-tab-binding)))
+    (list (cons 'org-indent-mode map))))
+(add-to-list 'emulation-mode-map-alists 'phone-heading-keys)

@@ -47,28 +47,77 @@ if (not args.serial.startswith("emulator-") or shell("getprop ro.kernel.qemu") !
         or not shell("wm density").endswith("420")):
     raise SystemExit("Requires disposable OrgPhone AVD, 1080x2400 at 420 dpi")
 
-# Start in the unmodified bundled note with the keyboard closed.
-for name, coords in [("blank", "320 426"), ("indent", "77 332"), ("past-text", "980 333"),
-                     ("fold-leaf", "151 765"), ("closed-title", "310 765"),
-                     ("expand-leaf", "151 765")]:
-    shot = snapshot(name, "input tap " + coords)
+# Check the dashboard independently of font antialiasing and system theme.
+# The centered rule must stay vertical throughout its stroke at the top third.
+def check_dashboard():
+    before = snapshot("before-dashboard", "true")
     check_ime(False)
-    if name == "fold-leaf":
-        folded = shot
-if difference(folded, shot, (85, 794, 909, 1100)) < 3:
-    raise AssertionError("Tapping the star did not change subtree visibility")
+    snapshot("commands", "input tap 79 192")
+    home = snapshot("dashboard", "input tap 186 354; sleep 1.4")
+    check_ime(False)
+    background = home.getpixel((12, 670))
+    columns = [x for x in range(518, 563)
+               if sum(abs(home.getpixel((x, y)) - background) > 50
+                      for y in range(575, 805)) > 60]
+    if not 1 <= len(columns) <= 8 or abs(sum(columns) / len(columns) - 540) > 4:
+        raise AssertionError("Expected a thin vertical divider at the center of the wordmark")
+    after = snapshot("open-main", "input tap 366 893")
+    check_ime(False)
+    if difference(before, after, (80, 275, 950, 1400)) > 1:
+        raise AssertionError("Dashboard did not return to the sample file")
+    print("Dashboard divider, Open info.org and hidden keyboard verified")
+
+
+# Start in the unmodified bundled note with the keyboard closed.
+check_dashboard()
+for name, coords in [("blank", "320 426"), ("indent", "77 332"), ("past-text", "980 333")]:
+    expanded = snapshot(name, "input tap " + coords)
+    check_ime(False)
+for target, star, title, top in [("leaf", "151 765", "310 765", 794),
+                                 ("parent", "108 714", "250 714", 744)]:
+    box = (85, top, 909, 1100)
+    folded = snapshot(target + "-fold", "input tap " + star)
+    check_ime(False)
+    if difference(folded, expanded, box) < 3:
+        raise AssertionError("Star failed to close " + target)
+    for action in ("first", "second"):
+        tapped = snapshot(target + "-" + action, "input tap " + title)
+        check_ime(action == "second")
+        if difference(tapped, expanded, box) > 1:
+            raise AssertionError(f"{target} should be expanded after {action} tap")
+    snapshot(target + "-dismiss", "input keyevent BACK")
+    check_ime(False)
+    closed = snapshot(target + "-close", "input tap " + star)
+    check_ime(False)
+    if difference(closed, folded, box) > 1:
+        raise AssertionError("Star failed to reclose " + target)
+    snapshot(target + "-restore", "input tap " + title)
+    check_ime(False)
+print("Folded titles opened without IME, second taps allowed editing, stars closed both subtrees")
 snapshot("body", "input tap 246 332")
 check_ime(True)
 snapshot("dismiss", "input keyevent BACK")
 check_ime(False)
 print("Org controls and whitespace stayed quiet, visible body text opened the keyboard")
 
+tab = "input tap 250 1452"
+contact = snapshot("contact", "input tap 273 476")
+check_ime(True)
+local = (65, 507, 1010, 1170)
+for name, command in [("accessory", tab), ("hardware", "input keyevent TAB")]:
+    folded = snapshot(name + "-local-fold", command)
+    restored = snapshot(name + "-local-open", command)
+    if (difference(contact, folded, local) < 3
+            or difference(contact, folded, (80, 315, 950, 435)) > 1
+            or difference(contact, restored, local) > 1):
+        raise AssertionError(name + " Tab must cycle only the current entry")
+print("Toolbar and hardware Tab toggled a single heading")
+
 # Compare buffer pixels, excluding clock, blinking cursor, echo area and IME.
 baseline = snapshot("initial", "input tap 321 290")
 check_ime(True)
 body = (65, 308, 1010, 1190)
-tab = "input tap 250 1452"
-shift_tab = "input tap 542 1452; sleep .12; " + tab
+shift_tab = "input tap 842 1452; sleep .12; " + tab
 physical = "input keycombination 59 61"
 overview = snapshot("overview", shift_tab)
 contents = snapshot("contents", shift_tab)
@@ -84,7 +133,7 @@ for name, expected in [("contents", contents), ("all", full), ("overview", overv
 print("Toolbar and hardware Shift+Tab cycled the same three views")
 
 # Open notes via the Files panel, then navigate using real Gboard taps.
-notes = snapshot("notes", "input tap 78 195; sleep .5; input tap 218 385")
+notes = snapshot("notes", "input tap 78 195; sleep .5; input tap 218 480")
 parent = snapshot("parent", "input tap 640 1875")  # h
 directory = (30, 264, 1015, 1140)
 if difference(parent, notes, directory) < 2:

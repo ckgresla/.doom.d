@@ -41,6 +41,13 @@ if (
     != "0d44703d92cc5023ed8e9530d8f29ee3a04e5d2d2cc5d7610036446b29e86a2a"
 ):
     raise SystemExit("Expected the tested GNU Emacs 31.1 ARM64 runtime")
+host_jars = []
+for line in (src / "tools/host-deps.txt").read_text().splitlines():
+    digest, dep = line.split()
+    local = args.deps.parent / "host-deps" / Path(dep).name
+    if hashlib.sha256(local.read_bytes()).hexdigest() != digest:
+        raise ValueError(dep)
+    host_jars.append(local)
 sdk = Path(os.environ["ANDROID_HOME"])
 bt = sdk / "build-tools/35.0.0"
 jar = sdk / "platforms/android-35/android.jar"
@@ -169,7 +176,13 @@ with tempfile.TemporaryDirectory() as td:
                 "META-INF/"
             ):
                 continue
-            apk.writestr(item, base.read(item), compresslevel=1)
+            if item.filename == "classes.dex":
+                (t / "gnu.dex").write_bytes(base.read(item))
+                run("java", "-cp", os.pathsep.join(map(str, host_jars)),
+                    src / "tools/CommandMode.java", t / "gnu.dex", t / "editor.dex")
+                apk.write(t / "editor.dex", "classes.dex")
+            else:
+                apk.writestr(item, base.read(item), compresslevel=1)
         for dex in t.glob("classes*.dex"):
             index = int(dex.stem[7:] or "1")
             apk.write(dex, f"classes{index + 1}.dex")

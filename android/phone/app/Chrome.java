@@ -62,8 +62,8 @@ final class Chrome {
   private boolean dark,ime,collapsed,ready,reading,prompt;
   private int echoPixels;
   private JSONArray state=new JSONArray();
-  private static final String[] MOD={"escape","tab","control","shift","meta","alt","hide"};
-  private static final String[] LABEL={"Esc","Tab","Ctrl","Shift","Meta","Alt","⌄"};
+  private static final String[] MOD={"escape","tab","hide","alt","meta","shift","control"};
+  private static final String[] LABEL={"Esc","Tab","⌄","Alt","Meta","Shift","Ctrl"};
   private int dp(float v){return Math.round(v*density);}
   private LinearLayout row(){LinearLayout l=new LinearLayout(a);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
   private TextView text(String label,int size){
@@ -78,7 +78,12 @@ final class Chrome {
     a=activity; density=a.getResources().getDisplayMetrics().density;home=a.getFilesDir().toPath();
     mono=Typeface.createFromFile(home.resolve("fonts/JetBrainsMonoNL-Regular.ttf").toFile());
     inter=Typeface.createFromFile(home.resolve("fonts/Inter-Regular.ttf").toFile());
-    root=row();root.setOrientation(LinearLayout.VERTICAL);
+    root=new LinearLayout(a){
+      @Override public boolean dispatchKeyEvent(KeyEvent event){
+        return cursorEvent(event)||super.dispatchKeyEvent(event);
+      }
+    };
+    root.setOrientation(LinearLayout.VERTICAL);
     top=row();mode=row();keys=row();
     ViewGroup content=a.findViewById(android.R.id.content);
     View editor=content.getChildAt(0);
@@ -97,7 +102,7 @@ final class Chrome {
     root.addView(keys,F,dp(48));
     top.setPadding(dp(6),0,dp(6),0);
     left=new Icon("Files",v->menu(false));
-    more=new Icon("Quick commands",v->menu(true));
+    more=new Icon("Settings",v->menu(true));
     top.addView(left,dp(48),F);
     context=text("",15);context.setGravity(Gravity.CENTER);
     context.setEllipsize(TextUtils.TruncateAt.START);
@@ -117,7 +122,7 @@ final class Chrome {
     keys.setPadding(dp(6),dp(3),dp(6),dp(4));
     for(int i=0;i<LABEL.length;i++){
       final String cmd=MOD[i];TextView t=text(LABEL[i],13);t.setGravity(Gravity.CENTER);
-      t.setTypeface(i==6?inter:mono);t.setContentDescription(cmd);
+      t.setTypeface(cmd.equals("hide")?inter:mono);t.setContentDescription(cmd);
       LinearLayout.LayoutParams par=new LinearLayout.LayoutParams(0,F,1);
       par.setMargins(dp(2),0,dp(2),0);keys.addView(t,par);
       t.setOnClickListener(v->{
@@ -134,7 +139,7 @@ final class Chrome {
           case MotionEvent.ACTION_UP:
           case MotionEvent.ACTION_CANCEL:
             v.animate().scaleX(1).scaleY(1).setDuration(110).start();
-            v.postDelayed(()->{if(!v.isPressed()){v.setTag(null);update();}},145); break;
+            v.postDelayed(()->{if(!v.isPressed()){v.setTag(null);update();}},225); break;
         }
         return false;
       });
@@ -153,11 +158,50 @@ final class Chrome {
       public void onEvent(int event,String name){if("editor-state".equals(name)) read();
         if("git-request".equals(name)) checkpoint();
         if("life-request".equals(name)) syncLife();
+        if("book-request".equals(name)) IO.execute(()->{
+          try{
+            Path file=home.resolve(name);
+            JSONArray args=new JSONArray(new String(Files.readAllBytes(file),"UTF-8"));
+            if(Files.deleteIfExists(file)) root.post(()->a.startActivity(
+              new Intent(a,Books.class).putExtra("book",args.isNull(0)?"":args.optString(0))
+                .putExtra("position",args.optDouble(1,-1))));
+          }catch(Exception ignored){}
+        });
         if("echo-layout".equals(name)) echo();
         if(name!=null && name.matches("diff-[0-9]+")) diff(name);}
     };
     watch.startWatching();
     root.post(()->{root.requestApplyInsets();read();echo();});
+  }
+  // IMEs send individual virtual d-pad events during a spacebar drag.
+  // Combine bursts once per frame. Never accelerate a hardware keyboard.
+  private int lastArrow,run,dx,dy;
+  private long lastMotion;
+  private boolean cursorPending;
+  private boolean cursorEvent(KeyEvent e){
+    int k=e.getKeyCode();
+    if(k<KeyEvent.KEYCODE_DPAD_UP||k>KeyEvent.KEYCODE_DPAD_RIGHT||!ready||!ime||prompt||
+       (e.getDeviceId()>=0&&(e.getFlags()&KeyEvent.FLAG_SOFT_KEYBOARD)==0)||
+       !e.hasNoModifiers()||!state.optString(7).isEmpty()||!state.optString(8).isEmpty()||
+       state.optInt(12)==0||!Arrays.asList("normal","insert").contains(state.optString(1)))return false;
+    if(e.getAction()!=KeyEvent.ACTION_DOWN)return true;
+    long now=e.getEventTime(),dt=now-lastMotion;
+    run=(lastArrow==k&&dt>=0&&dt<105)?run+1:1;
+    int step=run<3?1:dt<36?4:dt<65?3:2;
+    lastArrow=k;lastMotion=now;
+    if(k==KeyEvent.KEYCODE_DPAD_LEFT)dx-=step;
+    if(k==KeyEvent.KEYCODE_DPAD_RIGHT)dx+=step;
+    if(k==KeyEvent.KEYCODE_DPAD_UP)dy-=Math.min(step,2);
+    if(k==KeyEvent.KEYCODE_DPAD_DOWN)dy+=Math.min(step,2);
+    if(!cursorPending){
+      cursorPending=true;
+      root.postOnAnimation(()->{
+        cursorPending=false;
+        if(dx!=0||dy!=0)send("cursor/"+dx+"/"+dy);
+        dx=dy=0;
+      });
+    }
+    return true;
   }
   private void diff(String name) {
     NotesGit.worker.execute(()->{
@@ -323,7 +367,7 @@ final class Chrome {
     if(!ready || active!=null)return;
     LinearLayout list=new LinearLayout(a);list.setOrientation(LinearLayout.VERTICAL);
     ScrollView scroll=new ScrollView(a);scroll.addView(list);
-    list.setPadding(dp(12),dp(10),dp(12),dp(12));
+    list.setPadding(dp(12),dp(right?10:0),dp(12),dp(12));
     Dialog win=new Dialog(a,right?android.R.style.Theme_Material_Dialog_NoActionBar:
                             android.R.style.Theme_Material_NoActionBar);
     active=win;
@@ -337,8 +381,8 @@ final class Chrome {
                      in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom());
         return in.consumeSystemWindowInsets();
       });
-      LinearLayout header=row();header.setPadding(dp(24),0,dp(8),0);
-      TextView title=text("Files",22);title.setTypeface(inter,Typeface.BOLD);
+      LinearLayout header=row();header.setPadding(dp(25),0,dp(8),0);
+      TextView title=text("Commands",19);title.setTypeface(inter,Typeface.BOLD);title.setAccessibilityHeading(true);
       header.addView(title,new LinearLayout.LayoutParams(0,F,1));
       header.addView(new Icon("Close",v->win.dismiss()),dp(48),F);
       panel.addView(header,F,dp(58));
@@ -357,26 +401,7 @@ final class Chrome {
     window.getDecorView().setClipToOutline(true);
     if(right){
       item(win,list,"Escape","C-g","recover");
-      String kind=state.optString(11);
-      if("org".equals(kind)){
-        item(win,list,"Find a heading","SPC m g g","headings");
-        item(win,list,"Change TODO state","SPC m t","todo");
-        item(win,list,"Capture","SPC n n","capture");
-      }else if("dired".equals(kind)){
-        item(win,list,"Open entry","RET","open");
-        item(win,list,"Parent directory","","up");
-        item(win,list,"Refresh directory","","refresh");
-      }else if("code".equals(kind)){
-        item(win,list,"Find a symbol","","headings");
-      }else if("info".equals(kind)||"help".equals(kind)){
-        item(win,list,"Return to buffer","q","back");
-      }
-      item(win,list,"Search buffer","SPC s s","search");
-      if(state.optInt(12)>0)item(win,list,"Save buffer","SPC f s","save");
-      if("sync".equals(kind))item(win,list,"Return to buffer","q","life-quit");
-      else if(state.optInt(19)>0)item(win,list,"Sync Life","SPC g S","life-sync");
-      if(state.optInt(13)>0)item(win,list,"Local Git checkpoint","SPC g S","sync");
-      item(win,list,"All commands","M-x","mx");
+      item(win,list,"Open keyboard","","keyboard");
       section(list,"Display");
       LinearLayout sizes=row();
       for(String option:new String[]{"−",state.optInt(16)+"%","+"}){
@@ -394,29 +419,22 @@ final class Chrome {
       if(state.optInt(12)>0){
         item(win,list,state.optInt(6)>0?"Turn off Auto Fill":"Turn on Auto Fill","SPC t a","fill");
         item(win,list,state.optInt(14)>0?"Hide column guide":"Show column guide","","guide");
-        item(win,list,"Set fill column",state.optString(15),"column");
       }
     }else{
-      if(state.optInt(18)>0){
-        item(win,list,"Life","~/life","life-dir");
-        item(win,list,"Open info.org","~/life/org","life-info");
-        item(win,list,"Life sync log","","life-log");
-      }
+      item(win,list,"Dashboard","","dashboard");
       item(win,list,"Browse directory","Dired","directory");
-      item(win,list,"Home directory","~/","home");
-      item(win,list,"Find a file","SPC .","files");item(win,list,"Open buffers","SPC b b","buffers");
-      item(win,list,"Agenda","SPC n a","agenda");
+      item(win,list,"Find file","SPC .","files");
+      item(win,list,"Find in project","SPC SPC","project-files");
+      item(win,list,"Open from Android","PDF · EPUB","import");
+      item(win,list,"Switch buffer","SPC b b","buffers");
+      item(win,list,"Bookmarks","C-x r b","bookmarks");
       item(win,list,"Capture","SPC n n","capture");
-      section(list,"Bookmarks");
-      item(win,list,"Set bookmark","C-x r m","set-bookmark");
-      JSONArray saved=state.optJSONArray(10);
-      if(saved!=null)for(int i=0;i<saved.length();i++)
-        item(win,list,saved.optString(i),"","jump/"+saved.optString(i));
-      if(saved!=null&&saved.length()>0)item(win,list,"All bookmarks","C-x r b","bookmark");
+      item(win,list,"Agenda","SPC n a","agenda");
+      if(state.optInt(18)>0)item(win,list,"Life directory","~/life","life-dir");
+      if(state.optInt(19)>0)item(win,list,"Sync Life","SPC g S","life-sync");
+      item(win,list,"All commands","M-x","mx");
       section(list,"Recent files");
-
-      JSONArray files=state.optJSONArray(9);
-      if(files!=null) for(int i=0;i<files.length();i++)item(win,list,files.optString(i),"","recent/"+i);
+      recentItems(win,list);
       item(win,list,"All recent files","SPC f r","recent");
     }
     win.show();
@@ -427,7 +445,55 @@ final class Chrome {
                  View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
     window.setLayout(width,Math.min(height,list.getMeasuredHeight()));
   }
+  private void bookmarkMenu(){
+    JSONArray saved=state.optJSONArray(10);
+    ArrayList<String> names=new ArrayList<>();
+    names.add("Set bookmark");
+    names.add("All bookmarks");
+    if(saved!=null)for(int i=0;i<saved.length();i++)names.add(saved.optString(i));
+    new AlertDialog.Builder(a,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert)
+      .setTitle("Bookmarks").setItems(names.toArray(new String[0]),(d,i)->
+        send(i==0?"set-bookmark":i==1?"bookmark":"jump/"+names.get(i))).show();
+  }
+  private void recentItems(Dialog win,LinearLayout list){
+    // Emacs owns ordering. Include documents read before recentf integration, too.
+    SharedPreferences prefs=a.getSharedPreferences("books",Context.MODE_PRIVATE);
+    JSONArray files=state.optJSONArray(9);
+    LinkedHashSet<String> paths=new LinkedHashSet<>();
+    if(files!=null)for(int i=0;i<files.length();i++)paths.add(files.optString(i));
+    ArrayList<String> older=new ArrayList<>();
+    for(String k:prefs.getAll().keySet())if(k.startsWith("read:")&&!paths.contains(k.substring(5)))
+      older.add(k.substring(5));
+    older.sort((x,y)->Long.compare(prefs.getLong("read:"+y,0),prefs.getLong("read:"+x,0)));
+    for(String path:older)if(paths.size()<10&&new File(path).isFile())paths.add(path);
+    for(String path:paths){
+      File f=new File(path);
+      String title=prefs.getString("title:"+path,f.getName());
+      item(win,list,title,"","recent/"+path);
+      if(home.resolve("books").equals(f.toPath().getParent())){
+        View entry=list.getChildAt(list.getChildCount()-1);
+        entry.setOnLongClickListener(v->{
+          new AlertDialog.Builder(a,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(title).setMessage("Remove this private copy? The original file is unaffected.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i)->{
+              if(f.delete()){
+                prefs.edit().remove("read:"+path).remove("title:"+path).remove("place:"+path).apply();
+                list.removeView(entry);send("forget/"+path);
+              }else Toast.makeText(a,"Could not remove file",Toast.LENGTH_SHORT).show();
+            }).show();
+          return true;
+        });
+      }
+    }
+  }
   private void section(LinearLayout list,String label){
+    if("Recent files".equals(label)){
+      View divider=new View(a);divider.setBackgroundColor(key);
+      LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(F,dp(1));
+      line.setMargins(dp(13),dp(14),dp(13),dp(6));list.addView(divider,line);
+      TextView heading=text(label,19);heading.setTypeface(inter,Typeface.BOLD);heading.setAccessibilityHeading(true);
+      heading.setPadding(dp(13),0,0,0);list.addView(heading,F,dp(58));return;
+    }
     TextView title=text(label,13);title.setTextColor(muted);
     title.setPadding(dp(13),dp(6),0,0);title.setAccessibilityHeading(true);
     list.addView(title,F,dp(39));
@@ -437,7 +503,25 @@ final class Chrome {
     v.addView(text(title,15),new LinearLayout.LayoutParams(0,F,1));
     TextView binding=text(shortcut,12);binding.setTextColor(muted);binding.setTypeface(mono);v.addView(binding,W,F);
     v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(key),null,rounded(fg,10)));
-    v.setOnClickListener(x->{win.dismiss();if(action.equals("recover"))root.post(()->escape(true));else send(action);});
+    v.setOnClickListener(x->{
+      win.dismiss();
+      if(action.equals("recover"))root.post(()->escape(true));
+      else if(action.equals("bookmarks"))bookmarkMenu();
+      else if(action.equals("keyboard")){
+        collapsed=false;
+        update();
+        // The menu still owns the input window until dismissal completes.
+        root.postDelayed(()->{
+          if(a.isFinishing()||!root.isAttachedToWindow())return;
+          send(action);
+          if(Build.VERSION.SDK_INT>=30 && root.getWindowInsetsController()!=null)
+            root.getWindowInsetsController().show(WindowInsets.Type.ime());
+          else if(a.getCurrentFocus()!=null)
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class)
+              .showSoftInput(a.getCurrentFocus(),0);
+        },220);
+      }else send(action);
+    });
     list.addView(v,F,dp(49));
   }
   private final class Icon extends View {
@@ -451,7 +535,7 @@ final class Chrome {
       switch(type){
         case "Close": c.drawLine(-6,-6,6,6,p);c.drawLine(6,-6,-6,6,p);break;
         case "Files": p.setStrokeWidth(1.95f);p.setStyle(Paint.Style.STROKE);c.drawRoundRect(-10,-8,10,8,3,3,p);c.drawLine(-3,-8,-3,8,p);break;
-        case "Quick commands": for(int i=-6;i<=6;i+=6)c.drawCircle(i,0,1.85f,p);break;
+        case "Settings": for(int i=-6;i<=6;i+=6)c.drawCircle(i,0,1.85f,p);break;
         case "M-x":
           android.graphics.Path starPath=new android.graphics.Path();
           for(int k=0;k<10;k++){

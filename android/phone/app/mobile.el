@@ -146,7 +146,7 @@
       (auto-fill-mode -1)
       (unless buffer-read-only (hl-line-mode 1)))))
 (add-hook 'after-change-major-mode-hook #'phone-buffer-layout 95)
-(setq-default touch-screen-precision-scroll t)
+(setq-default touch-screen-precision-scroll t fill-column 80)
 (defun phone-toggle-line () (interactive) (hide-mode-line-mode 'toggle))
 (defun phone-capture () (interactive) (org-capture nil "n"))
 (phone-load "life.el")
@@ -221,3 +221,4 @@
 (setq org-mouse-features '(activate-stars activate-checkboxes))
 (require 'org-mouse)
 (phone-load "phone-outline.el")
+(phone-load "phone-home.el")
