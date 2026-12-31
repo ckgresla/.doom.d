@@ -8,6 +8,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from fontTools.ttLib import TTCollection
+
 from phone_sources import extracts
 
 src = Path(__file__).resolve().parent
@@ -153,8 +155,21 @@ with tempfile.TemporaryDirectory() as td:
             for path in paths:
                 if not path.name.endswith(("-autoloads.el", "-pkg.el")):
                     asset(path, "phone/packages/" + path.name)
+        # sfnt-android matches the exact family name. The variable face
+        # identifies as "Inter Variable", so export static "Inter" faces.
+        collection = TTCollection(args.fonts / "Inter.ttc", lazy=True)
+        for style in ("Regular", "Bold"):
+            face = next(
+                f
+                for f in collection.fonts
+                if f["name"].getDebugName(1) == "Inter"
+                and f["name"].getDebugName(2) == style
+            )
+            font = t / f"Inter-{style}.ttf"
+            face.save(font)
+            asset(font, "fonts/" + font.name)
+        collection.close()
         for name in [
-            "InterVariable.ttf",
             "JetBrainsMonoNL-Regular.ttf",
             "JetBrainsMonoNL-Bold.ttf",
         ]:

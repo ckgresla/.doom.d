@@ -34,7 +34,7 @@ loss. The full desktop `+life-sync.el` workflow is separate.
 
 ## Build on this Mac
 
-Use JDK 17 on PATH, Python 3.11+, Android SDK platform 35 and Build Tools
+Use JDK 17 on PATH, Python 3.11+ with fonttools, Android SDK platform 35 and Build Tools
 35.0.0. Set ANDROID_HOME to the SDK. Set RUNTIME to the local ARM64 GNU
 Emacs 31.1 APK. The builder rejects a different digest. It reuses the APK's
 resources, classes, native editor and Lisp. The new manifest, launcher and
@@ -44,7 +44,7 @@ depends on this exact runtime's initialization methods.
 The builder reads the installed Doom Org autoload definitions from
 `~/.emacs.d/modules` and the IME and keybar helpers from this checkout.
 It reads Evil, goto-chg, Compat, Orderless, Consult and Vertico source from
-`~/.emacs.d/.local/straight/build-30.2` and the fonts from `~/Library/Fonts`.
+`~/.emacs.d/.local/straight/build-30.2` and Inter.ttc and JetBrains Mono NL fonts from `~/Library/Fonts`.
 Use `--packages` and `--fonts` to change those roots. They are local inputs
 and can change between builds. Treat the APK as a personal local build.
 
@@ -93,3 +93,14 @@ a nested checkbox gets a sibling through the actual soft keyboard, filtered
 M-x results are tappable, both fonts track the mode line and the same sample
 survives an in-place install. Use synthetic notes only. Never reset an existing
 personal installation to make a test pass.
+
+With the signed app open in normal state at the start of the bundled sample,
+keyboard closed, use the disposable OrgPhone AVD at 1080x2400 and 420 dpi.
+This Pillow test switches the system theme temporarily, switches fonts, and
+captures both surfaces. It checks contrast, text presence and changed pixels.
+Inspect the saved images for typography. These thresholds assume the sample
+and screen dimensions above.
+
+```sh
+python3 "$app/tests/appearance.py" --serial "$EMULATOR_SERIAL" --out builds/appearance
+```

@@ -22,18 +22,19 @@ final class Chrome {
   static final class Lifecycle implements Application.ActivityLifecycleCallbacks {
     private final Map<Activity,Chrome> views=new HashMap<>();
     Lifecycle(Application app) {
-      appearance(app);
+      appearance(app, night(app));
       app.registerComponentCallbacks(new ComponentCallbacks(){
         public void onLowMemory(){}
         public void onConfigurationChanged(Configuration c){
-          appearance(app);
-          for(Chrome v:views.values()) {v.theme();v.send(v.dark?"dark":"light");}
+          boolean dark = (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+          appearance(app, dark);
+          for(Chrome v:views.values()) {v.theme(dark);v.send(dark?"dark":"light");}
         }
       });
     }
-    void appearance(Context app){
+    void appearance(Context app, boolean dark){
       try { Files.write(new File(app.getFilesDir(),"appearance").toPath(),
-            (night(app)?"dark":"light").getBytes("UTF-8")); }
+            (dark?"dark":"light").getBytes("UTF-8")); }
       catch(IOException ex){android.util.Log.w("OrgPhone","Theme storage unavailable");}
     }
     public void onActivityCreated(Activity a,Bundle b){
@@ -75,7 +76,7 @@ final class Chrome {
   Chrome(Activity activity) {
     a=activity; density=a.getResources().getDisplayMetrics().density;home=a.getFilesDir().toPath();
     mono=Typeface.createFromFile(home.resolve("fonts/JetBrainsMonoNL-Regular.ttf").toFile());
-    inter=Typeface.createFromFile(home.resolve("fonts/InterVariable.ttf").toFile());
+    inter=Typeface.createFromFile(home.resolve("fonts/Inter-Regular.ttf").toFile());
     root=row();root.setOrientation(LinearLayout.VERTICAL);
     top=row();mode=row();keys=row();
     ViewGroup content=a.findViewById(android.R.id.content);
@@ -120,7 +121,7 @@ final class Chrome {
       keys.setVisibility(ime&&!collapsed&&ready?View.VISIBLE:View.GONE);
       return in.consumeSystemWindowInsets();
     });
-    theme();
+    theme(night(a));
     watch=new FileObserver(home.toFile(),FileObserver.MOVED_TO){
       public void onEvent(int event,String name){if("editor-state".equals(name)) read();
         if("git-request".equals(name)) checkpoint();}
@@ -159,8 +160,8 @@ final class Chrome {
       } catch(IOException ex){root.post(()->Toast.makeText(a,"Editor action unavailable",Toast.LENGTH_SHORT).show());}
     });
   }
-  void theme(){
-    dark=night(a);bg=dark?0xff18181b:Color.WHITE;fg=dark?Color.WHITE:Color.BLACK;
+  void theme(boolean nightMode){
+    dark=nightMode;bg=dark?0xff18181b:Color.WHITE;fg=dark?Color.WHITE:Color.BLACK;
     muted=dark?0xffb7bdc5:0xff68717c;key=dark?0xff28282e:0xfff2f2f5;
     root.setBackgroundColor(bg);
     Window w=a.getWindow();w.setStatusBarColor(bg);w.setNavigationBarColor(bg);
