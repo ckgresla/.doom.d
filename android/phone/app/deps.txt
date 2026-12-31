@@ -1,0 +1,4 @@
+d65226949713c4c61a784f41c51167e7b0316f93764398ebba9e4336b3d954c2 com/googlecode/javaewah/JavaEWAH/1.2.3/JavaEWAH-1.2.3.jar
+f9f6cb103f2ddc3c99a9d80ada2ae7bf0685111fd6bffccb72033d1da4e6ff23 commons-codec/commons-codec/1.17.1/commons-codec-1.17.1.jar
+8f0135ca45d00c4da8e7ba2e96d44e1ade452bf279d79ca4eb54921e8f27952c org/eclipse/jgit/org.eclipse.jgit/6.10.1.202505221210-r/org.eclipse.jgit-6.10.1.202505221210-r.jar
+d3ef575e3e4979678dc01bf1dcce51021493b4d11fb7f1be8ad982877c16a1c0 org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar

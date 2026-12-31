@@ -1,0 +1,6 @@
+__pycache__/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.pass
